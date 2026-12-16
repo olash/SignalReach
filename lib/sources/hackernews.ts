@@ -42,6 +42,18 @@ export function mapHnHit(hit: HnHit): SourcePost | null {
   };
 }
 
+/**
+ * People selling, not buying: replies in the monthly "Who wants to be hired?" threads, and
+ * "SEEKING WORK" replies in "Freelancer? Seeking freelancer?". The "SEEKING FREELANCER"
+ * replies in that same thread are kept, since those are clients.
+ */
+export function isJobSeekerPost(hit: Pick<HnHit, 'story_title' | 'title' | 'comment_text'>): boolean {
+  const story = (hit.story_title ?? hit.title ?? '').toLowerCase();
+  if (story.includes('who wants to be hired')) return true;
+  if (!story.includes('seeking freelancer')) return false;
+  return htmlToText(hit.comment_text).trimStart().toLowerCase().startsWith('seeking work');
+}
+
 export const hackerNewsAdapter: SourceAdapter = {
   platform: 'hackernews',
   provider: 'hn-algolia',
@@ -53,6 +65,9 @@ export const hackerNewsAdapter: SourceAdapter = {
       hitsPerPage: String(Math.min(limit, 100)),
     });
     const data = await fetchJson<{ hits?: HnHit[] }>(`${BASE}?${params}`, { provider: 'hn-algolia', signal });
-    return (data.hits ?? []).map(mapHnHit).filter((p): p is SourcePost => p !== null);
+    return (data.hits ?? [])
+      .filter((hit) => !isJobSeekerPost(hit))
+      .map(mapHnHit)
+      .filter((p): p is SourcePost => p !== null);
   },
 };

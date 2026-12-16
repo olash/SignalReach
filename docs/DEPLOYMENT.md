@@ -35,27 +35,22 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
    - Set `SIGNALREACH_DEMO_MODE=0` in production.
    - Generate `CRON_SECRET` with `openssl rand -hex 32`.
    - Set `NEXT_PUBLIC_SITE_URL` to your production URL.
-3. Deploy. `vercel.json` registers two cron jobs:
+3. Deploy. Scheduling works on every Vercel plan, including Hobby (which only allows daily cron jobs):
 
-   | Route | Schedule | Purpose |
-   |---|---|---|
-   | `/api/cron/scan` | every 15 minutes | Scans due workspaces. Each plan sets its own interval: Free daily, Pro 6-hourly, Agency hourly. |
-   | `/api/cron/digest` | daily, 08:00 UTC | Email digest |
+   | What | Where | Schedule | Purpose |
+   |---|---|---|---|
+   | Scan trigger | Supabase `pg_cron` (migration `20261216100000_scan_scheduler.sql`) | every 15 minutes | Calls `/api/cron/scan`, which scans due workspaces. Each plan sets its own interval: Free daily, Pro 6-hourly, Agency hourly. |
+   | `/api/cron/scan` | `vercel.json` | daily, 06:00 UTC | Safety net if the database trigger isn't configured |
+   | `/api/cron/digest` | `vercel.json` | daily, 08:00 UTC | Email digest |
 
-   **If your Vercel plan can't run a 15-minute cron,** trigger the scan from Supabase instead. Remove the scan entry from `vercel.json`, then run this in the SQL editor:
+   The database trigger stays off until you give it your site URL and `CRON_SECRET`. Run this once in the Supabase SQL editor:
 
    ```sql
-   create extension if not exists pg_cron;
-   create extension if not exists pg_net;
-   select vault.create_secret('<your CRON_SECRET>', 'cron_secret');
-   select cron.schedule('signalreach-scan', '*/15 * * * *', $$
-     select net.http_get(
-       url := 'https://your-domain.com/api/cron/scan',
-       headers := jsonb_build_object('Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
-       timeout_milliseconds := 300000
-     );
-   $$);
+   select vault.create_secret('https://your-domain.com', 'signalreach_site_url');
+   select vault.create_secret('<your CRON_SECRET>', 'signalreach_cron_secret');
    ```
+
+   On Vercel Pro you can instead set the scan entry in `vercel.json` to `*/15 * * * *` and skip the Vault secrets.
 
 ## 3. AI
 

@@ -5,7 +5,7 @@ import rd from '../fixtures/reddit-search.json';
 import sc from '../fixtures/scrapecreators-reddit.json';
 import bs from '../fixtures/bluesky-search.json';
 import li from '../fixtures/unipile-linkedin.json';
-import { hackerNewsAdapter, mapHnHit } from '@/lib/sources/hackernews';
+import { hackerNewsAdapter, isJobSeekerPost, mapHnHit } from '@/lib/sources/hackernews';
 import { buildTwitterQuery, mapTweet, twitterApiIoAdapter, xSinceOperator } from '@/lib/sources/twitter';
 import { extractRedditPosts, mapRedditPost, redditScrapeCreatorsAdapter } from '@/lib/sources/reddit';
 import { mapBskyPost } from '@/lib/sources/bluesky';
@@ -54,6 +54,12 @@ describe('http helpers', () => {
 });
 
 describe('Hacker News (real recorded response)', () => {
+  it('drops people advertising themselves but keeps clients', () => {
+    expect(isJobSeekerPost({ story_title: 'Ask HN: Who wants to be hired? (December 2026)', comment_text: 'Location: Lagos' })).toBe(true);
+    expect(isJobSeekerPost({ story_title: 'Ask HN: Freelancer? Seeking freelancer? (December 2026)', comment_text: '<p>SEEKING WORK | React</p>' })).toBe(true);
+    expect(isJobSeekerPost({ story_title: 'Ask HN: Freelancer? Seeking freelancer? (December 2026)', comment_text: 'SEEKING FREELANCER | Designer for onboarding' })).toBe(false);
+    expect(isJobSeekerPost({ title: 'Ask HN: Best CRM for a 10-person team?', comment_text: null })).toBe(false);
+  });
   it('maps every hit to a post with an HN permalink', () => {
     const posts = hn.hits.map((h) => mapHnHit(h as never)).filter(Boolean);
     expect(posts.length).toBe(hn.hits.length);
