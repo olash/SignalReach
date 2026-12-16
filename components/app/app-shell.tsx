@@ -19,7 +19,7 @@ export async function AppShell({ workspaceId, newCount, children }: { workspaceI
         inWorkspace={!!workspaceId}
         newCount={newCount ?? 0}
       />
-      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col pt-12 lg:pt-0">{children}</div>
     </div>
   );
 }

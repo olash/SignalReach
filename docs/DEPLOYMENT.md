@@ -1,0 +1,109 @@
+# Deploying SignalReach
+
+The target is **Vercel** for the app plus a fresh **Supabase** project for data. The setup takes about 30 minutes.
+
+## 0. Security checklist (do this first)
+
+- **Rotate the old Supabase project's keys.** An earlier version of this repo committed a Supabase `service_role` key in `.env.local.example`. The file is gone, but the key remains in git history. Rotate it in that project's API settings, or delete the old project.
+- Never commit `.env*` files. Only `.env.example`, which holds placeholders, belongs in git.
+
+## 1. Supabase
+
+1. Create a new project. The schema in `supabase/migrations` replaces the old one, so start fresh.
+2. Push the schema:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase db push
+   ```
+
+3. Under **Authentication → URL configuration**:
+   - set **Site URL** to `https://your-domain.com`;
+   - add `https://your-domain.com/auth/callback` to the redirect URLs.
+4. Under **Authentication → Emails**, set up a custom SMTP provider (Resend works). The built-in sender is rate-limited and is only meant for testing.
+5. Optional: enable **Google** under Auth providers and set `NEXT_PUBLIC_AUTH_GOOGLE=1`.
+6. Copy these values from **Project settings → API keys**:
+   - the project URL;
+   - the **publishable** key;
+   - the **secret** key.
+
+## 2. Vercel
+
+1. Import the GitHub repo. The framework preset is Next.js.
+2. Add every variable from `.env.example`:
+   - Set `SIGNALREACH_DEMO_MODE=0` in production.
+   - Generate `CRON_SECRET` with `openssl rand -hex 32`.
+   - Set `NEXT_PUBLIC_SITE_URL` to your production URL.
+3. Deploy. `vercel.json` registers two cron jobs:
+
+   | Route | Schedule | Purpose |
+   |---|---|---|
+   | `/api/cron/scan` | every 15 minutes | Scans due workspaces. Each plan sets its own interval: Free daily, Pro 6-hourly, Agency hourly. |
+   | `/api/cron/digest` | daily, 08:00 UTC | Email digest |
+
+   **If your Vercel plan can't run a 15-minute cron,** trigger the scan from Supabase instead. Remove the scan entry from `vercel.json`, then run this in the SQL editor:
+
+   ```sql
+   create extension if not exists pg_cron;
+   create extension if not exists pg_net;
+   select vault.create_secret('<your CRON_SECRET>', 'cron_secret');
+   select cron.schedule('signalreach-scan', '*/15 * * * *', $$
+     select net.http_get(
+       url := 'https://your-domain.com/api/cron/scan',
+       headers := jsonb_build_object('Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
+       timeout_milliseconds := 300000
+     );
+   $$);
+   ```
+
+## 3. AI
+
+Create a Gemini API key in Google AI Studio and set `GEMINI_API_KEY`.
+
+| Variable | Default |
+|---|---|
+| `GEMINI_MODEL` | `gemini-3.8-flash` |
+| `GEMINI_SCORING_MODEL` | same as `GEMINI_MODEL`; set it separately to score with a cheaper model |
+
+If Gemini errors on a batch, that batch falls back to heuristic scoring, so a scan never loses posts.
+
+## 4. Data sources
+
+Each platform turns on once its keys are present. The Listening page shows platforms with no keys as "not connected".
+
+| Platform | What to do | Rough cost |
+|---|---|---|
+| Hacker News | Nothing: the Algolia API is free. | Free |
+| Bluesky | Create a dedicated account, then **Settings → App passwords**. Set `BLUESKY_IDENTIFIER` and `BLUESKY_APP_PASSWORD`. | Free |
+| X / Twitter | Sign up at TwitterAPI.io and set `TWITTERAPI_IO_KEY`. | ~$0.15 per 1k tweets |
+| Reddit | Apply for commercial Data API access (Reddit's Responsible Builder Policy). Until you're approved, use ScrapeCreators (`SCRAPECREATORS_API_KEY`). When both are set, the official API wins. | Pay as you go |
+| LinkedIn (beta) | Connect one LinkedIn account in Unipile. Set `UNIPILE_DSN`, `UNIPILE_API_KEY` and `UNIPILE_ACCOUNT_ID`. Searches run as that account, so keep volumes modest. | ~€49/mo |
+
+The adapters for TwitterAPI.io, ScrapeCreators and Unipile were built from those providers' documentation and tested against recorded fixtures. Run one live scan with real keys to confirm, and check the Listening → Recent scans log for any errors.
+
+## 5. Billing (Lemon Squeezy)
+
+1. Create one product with two monthly subscription variants: **Pro $29** and **Agency $79**. Copy each variant ID into `LEMONSQUEEZY_VARIANT_PRO` and `LEMONSQUEEZY_VARIANT_AGENCY`.
+2. Create an API key (`LEMONSQUEEZY_API_KEY`) and copy your store ID (`LEMONSQUEEZY_STORE_ID`).
+3. Add a webhook:
+   - URL: `https://your-domain.com/api/webhooks/lemonsqueezy`
+   - Events: every `subscription_*` event
+   - Signing secret: put it in `LEMONSQUEEZY_WEBHOOK_SECRET`.
+4. Test mode: make a test purchase. The Billing page should switch plans within seconds, and the "Manage subscription" portal link should appear.
+
+## 6. Email digest and alerts
+
+- **Resend:** verify your sending domain, then set `RESEND_API_KEY` and `EMAIL_FROM`.
+- **Slack or Discord alerts:** each workspace sets its own webhook in Settings → Notifications (Pro and Agency).
+
+## 7. Smoke test after deploy
+
+1. Sign up, then onboard with your real website. Analysing the site should fill in the offer profile.
+2. Check **Listening → Recent scans**. The first scan should show fetched and matched counts with no errors.
+3. In the inbox, open a signal, generate a draft, then save it and mark it replied.
+4. Call the cron route once by hand. It should return JSON with `claimed`:
+
+   ```bash
+   curl -H "Authorization: Bearer $CRON_SECRET" https://your-domain.com/api/cron/scan
+   ```

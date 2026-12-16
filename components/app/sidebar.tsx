@@ -189,7 +189,6 @@ export function Sidebar({
         </button>
         <span className="truncate text-sm font-semibold">{current?.name ?? 'SignalReach'}</span>
       </div>
-      <div className="h-12 lg:hidden" />
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-ink/30" onClick={() => setOpen(false)} />

@@ -113,14 +113,17 @@ export function heuristicOffer(persona: OfferProfile['persona'], websiteText: st
 }
 
 export function heuristicKeywords(offer: OfferProfile): { keywords: string[]; negativeKeywords: string[] } {
-  const base = offer.productName?.toLowerCase();
   const competitorKeywords = (offer.competitors ?? []).slice(0, 3).map((c) => `alternative to ${c}`);
-  const generic =
-    offer.persona === 'saas'
-      ? ['can anyone recommend a tool', 'looking for software to', 'best tool for small teams']
-      : ['looking for a freelancer', 'recommend an agency', 'need help with'];
+  // Short pain points ("low trial conversion") are exactly what people post about.
+  const painKeywords = (offer.painPoints ?? []).filter((p) => p.split(/\s+/).length <= 5).slice(0, 3).map((p) => p.toLowerCase());
+  const generic: Record<OfferProfile['persona'], string[]> = {
+    saas: ['recommend a tool', 'software recommendations', 'switching from'],
+    freelancer: ['looking for a freelancer', 'hiring a contractor', 'need someone to help'],
+    agency: ['recommend an agency', 'looking for an agency', 'agency recommendations'],
+  };
+  const all = [...competitorKeywords, ...painKeywords, ...generic[offer.persona]];
   return {
-    keywords: [...competitorKeywords, ...generic, ...(base ? [`${base} alternative`] : [])].slice(0, 10),
+    keywords: [...new Map(all.map((k) => [k.toLowerCase(), k])).values()].slice(0, 10),
     negativeKeywords: ['for hire', 'my portfolio', 'i just launched'],
   };
 }

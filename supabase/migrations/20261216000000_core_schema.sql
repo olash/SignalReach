@@ -295,12 +295,12 @@ end $$;
 create or replace function public.workspace_daily_stats(p_workspace uuid, p_days int default 30)
 returns table (day date, platform public.platform, total bigint, high_intent bigint)
 language sql stable security invoker set search_path = public as $$
-  select date_trunc('day', s.created_at)::date as day, s.platform,
+  select date_trunc('day', coalesce(s.posted_at, s.created_at) at time zone 'utc')::date as day, s.platform,
          count(*) as total,
          count(*) filter (where s.score >= 70) as high_intent
   from public.signals s
   where s.workspace_id = p_workspace
-    and s.created_at >= now() - make_interval(days => greatest(1, least(p_days, 365)))
+    and coalesce(s.posted_at, s.created_at) >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' - make_interval(days => greatest(1, least(p_days, 365)) - 1)
   group by 1, 2
   order by 1, 2
 $$;
@@ -310,7 +310,7 @@ returns table (status public.signal_status, total bigint)
 language sql stable security invoker set search_path = public as $$
   select s.status, count(*) from public.signals s
   where s.workspace_id = p_workspace
-    and s.created_at >= now() - make_interval(days => greatest(1, least(p_days, 365)))
+    and coalesce(s.posted_at, s.created_at) >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' - make_interval(days => greatest(1, least(p_days, 365)) - 1)
   group by 1
 $$;
 
@@ -322,7 +322,7 @@ language sql stable security invoker set search_path = public as $$
          count(*) filter (where s.status in ('replied', 'conversation', 'won'))
   from public.signals s, unnest(s.matched_keywords) as k(keyword)
   where s.workspace_id = p_workspace
-    and s.created_at >= now() - make_interval(days => greatest(1, least(p_days, 365)))
+    and coalesce(s.posted_at, s.created_at) >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' - make_interval(days => greatest(1, least(p_days, 365)) - 1)
   group by 1
   order by 2 desc
   limit 50
