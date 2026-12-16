@@ -21,6 +21,24 @@ export function timeAgo(date: string | Date | null | undefined, now: Date = new 
   return `${Math.floor(months / 12)}y`;
 }
 
+/** "just now" or "5m ago". */
+export function ago(date: string | Date | null | undefined, now: Date = new Date()): string {
+  const t = timeAgo(date, now);
+  return !t || t === 'just now' ? t : `${t} ago`;
+}
+
+/** "in 5h", "in 12m", or "soon" for a future date. */
+export function timeUntil(date: string | Date | null | undefined, now: Date = new Date()): string {
+  if (!date) return '';
+  const d = typeof date === 'string' ? new Date(date) : date;
+  const mins = Math.floor((d.getTime() - now.getTime()) / 60000);
+  if (mins < 1) return 'soon';
+  if (mins < 60) return `in ${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `in ${hours}h`;
+  return `in ${Math.round(hours / 24)}d`;
+}
+
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
   return text.slice(0, Math.max(0, max - 1)).trimEnd() + '…';

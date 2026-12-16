@@ -74,6 +74,7 @@ export async function generateDraft(input: { signalId: string; tone: Tone; instr
       .select('id, content, tone, instructions, created_at')
       .single();
     if (error) throw error;
+    revalidatePath(`/app/${signal.workspace_id}`, 'layout');
     return draft;
   });
 }

@@ -1,4 +1,5 @@
 import 'server-only';
+import { unstable_rethrow } from 'next/navigation';
 import { effectivePlan, planLimits } from '@/lib/plans';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -54,9 +55,9 @@ export async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return ok(await fn());
   } catch (err) {
+    // Next.js redirect()/notFound() throw internal errors that must propagate.
+    unstable_rethrow(err);
     if (err instanceof ActionError) return fail(err.message);
-    // Next.js redirect()/notFound() throw special errors that must propagate.
-    if (err && typeof err === 'object' && 'digest' in err && String((err as { digest: unknown }).digest).startsWith('NEXT_')) throw err;
     console.error('[action]', err);
     return fail('Something went wrong. Please try again.');
   }

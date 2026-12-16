@@ -6,19 +6,38 @@ import type { SearchParams, SourceAdapter, SourcePost } from './types';
 // high-intent leads and noise, so scoring, filters and the inbox can be exercised without
 // paying for any API. Output is deterministic per keyword + day, so re-scans dedupe properly.
 
+// Every template quotes the keyword so any phrase reads naturally ("…googling "need a designer"…").
+// Roughly half are genuine leads (recommendation, hiring, competitor pain, buying), half are noise.
 const TEMPLATES: { text: string; title?: string }[] = [
-  { title: 'Need a recommendation', text: 'Looking for a {kw} recommendation — our team of 12 has outgrown spreadsheets. Budget is around $200/mo. What are you all using and would you pick it again?' },
-  { text: 'Can anyone recommend a good option for {kw}? Tried two tools already and both were clunky. Need something we can set up this week.' },
-  { title: 'Contract work', text: "We're hiring for {kw} help on a 3-month contract. Remote is fine. Reply or DM if you've done this for a B2B SaaS before." },
-  { title: 'Alternatives?', text: 'Is there a decent alternative for {kw}? Our current vendor just doubled the price and support takes a week to answer.' },
-  { text: 'Anyone have hands-on experience with {kw}? I need to make a decision by Friday and the reviews online all read like ads.' },
-  { text: 'Struggling with {kw} lately. How do you all handle it without burning hours every week? Feels like there must be a better way.' },
-  { text: "What's your stack for {kw} in 2026? Curious what has changed since last year." },
-  { title: 'Show: my new tool', text: 'I just launched my own {kw} tool after 6 months of building! Would love feedback from this community 🚀' },
-  { text: 'Hot take: {kw} is overrated. Most early-stage teams do not need it at all.' },
-  { text: 'Freelancer here offering {kw} services — portfolio in bio, currently open to new clients.' },
-  { text: 'Wrote up a long thread on the history of {kw}. Not selling anything, just nerding out.' },
+  { title: '"{kw}": who do you recommend?', text: 'Spent all morning googling "{kw}" and every result reads like an ad. Team of 12, budget around $200/mo. Who would you actually pick again?' },
+  { title: 'Hiring: help with "{kw}" (3-month contract)', text: "We're a B2B SaaS team and need someone who has done \"{kw}\" before. Remote is fine, budget is flexible for the right person. Reply or DM with past work." },
+  { title: 'Alternatives? Our vendor for "{kw}" doubled their price', text: 'Our current provider for "{kw}" just doubled the price and support takes a week to answer. Is there a decent alternative people actually like?' },
+  { title: 'Budget approved for "{kw}". Now what?', text: 'Finally got sign-off to spend on "{kw}" this quarter. Who have you hired or bought from that was worth it? Agencies and freelancers both welcome.' },
+  { text: 'Need to sort out "{kw}" before our launch on Friday. Happy to pay for help if someone has done it before. Where do I even start?' },
+  { text: 'How do you all handle "{kw}" without burning hours every week? Feels like there must be a better way.' },
+  { text: 'What does your stack look like for "{kw}" in 2026? Curious what has changed since last year.' },
+  { title: 'Show: I built a tool for "{kw}"', text: 'Just launched my own tool for "{kw}" after 6 months of building! Would love feedback from this community 🚀' },
+  { text: 'Hot take: "{kw}" is overrated. Most early-stage teams do not need it at all.' },
+  { text: 'Freelancer here offering "{kw}" services. Portfolio in bio, currently open to new clients.' },
+  { text: 'Wrote up a long thread on the history of "{kw}". Not selling anything, just nerding out.' },
 ];
+
+/** Demo posts link to a real search for the keyword on that platform, so "open thread" works. */
+function searchUrl(platform: Platform, keyword: string): string {
+  const q = encodeURIComponent(keyword);
+  switch (platform) {
+    case 'reddit':
+      return `https://www.reddit.com/search/?q=${q}&sort=new`;
+    case 'twitter':
+      return `https://x.com/search?q=${q}&f=live`;
+    case 'linkedin':
+      return `https://www.linkedin.com/search/results/content/?keywords=${q}`;
+    case 'hackernews':
+      return `https://hn.algolia.com/?q=${q}&sort=byDate`;
+    case 'bluesky':
+      return `https://bsky.app/search?q=${q}`;
+  }
+}
 
 const AUTHORS = [
   ['maya_builds', 'Maya Chen'], ['ops_daniel', 'Daniel Ortiz'], ['founder_priya', 'Priya Nair'],
@@ -57,8 +76,8 @@ export function mockPostsFor(platform: Platform, keyword: string, since: Date, n
     posts.push({
       platform,
       externalId: id,
-      url: null,
-      title: platform === 'reddit' || platform === 'hackernews' ? (tpl.title ?? text.slice(0, 70)) : null,
+      url: searchUrl(platform, keyword),
+      title: platform === 'reddit' || platform === 'hackernews' ? (tpl.title?.replaceAll('{kw}', keyword) ?? null) : null,
       content: text,
       authorHandle: handle,
       authorName: name,
