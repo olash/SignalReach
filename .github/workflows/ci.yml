@@ -43,7 +43,8 @@ jobs:
         with:
           version: latest
       - name: Start Supabase
-        run: supabase start
+        # Retry once: hosted runners occasionally report a host port as still in use.
+        run: supabase start || (supabase stop --no-backup; sleep 5; supabase start)
       - name: Write env files from the local stack
         run: |
           eval "$(supabase status -o env)"
