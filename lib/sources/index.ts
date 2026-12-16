@@ -1,0 +1,37 @@
+import { env } from '@/lib/env';
+import { PLATFORMS, type Platform } from '@/lib/platforms';
+import { blueskyAdapter, isBlueskyConfigured } from './bluesky';
+import { hackerNewsAdapter } from './hackernews';
+import { linkedInUnipileAdapter } from './linkedin';
+import { createMockAdapter } from './mock';
+import { redditOfficialAdapter, redditScrapeCreatorsAdapter } from './reddit';
+import { twitterApiIoAdapter } from './twitter';
+import type { SourceAdapter } from './types';
+
+export type { SourceAdapter, SourcePost, SearchParams } from './types';
+
+/**
+ * Picks the provider for each platform from what is configured. To switch provider for a
+ * platform, add an adapter file and change the order here — nothing else needs to change.
+ */
+export function getAdapter(platform: Platform): SourceAdapter | null {
+  if (env.demoMode()) return createMockAdapter(platform);
+  switch (platform) {
+    case 'reddit':
+      if (env.redditClientId() && env.redditClientSecret()) return redditOfficialAdapter;
+      if (env.scrapeCreatorsKey()) return redditScrapeCreatorsAdapter;
+      return null;
+    case 'twitter':
+      return env.twitterApiIoKey() ? twitterApiIoAdapter : null;
+    case 'linkedin':
+      return env.unipileDsn() && env.unipileApiKey() && env.unipileAccountId() ? linkedInUnipileAdapter : null;
+    case 'hackernews':
+      return hackerNewsAdapter;
+    case 'bluesky':
+      return isBlueskyConfigured() ? blueskyAdapter : null;
+  }
+}
+
+export function availablePlatforms(): Record<Platform, boolean> {
+  return Object.fromEntries(PLATFORMS.map((p) => [p, getAdapter(p) !== null])) as Record<Platform, boolean>;
+}

@@ -1,0 +1,54 @@
+/**
+ * Central place for reading configuration. Keeps env names in one file so the README and
+ * `.env.example` stay in sync with the code.
+ */
+
+function read(name: string): string | undefined {
+  const v = process.env[name];
+  return v && v.trim() !== '' ? v.trim() : undefined;
+}
+
+function required(name: string, ...fallbacks: string[]): string {
+  for (const n of [name, ...fallbacks]) {
+    const v = read(n);
+    if (v) return v;
+  }
+  throw new Error(`Missing required environment variable ${name}. See .env.example.`);
+}
+
+export const env = {
+  supabaseUrl: () => required('NEXT_PUBLIC_SUPABASE_URL'),
+  supabasePublishableKey: () =>
+    required('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'NEXT_PUBLIC_SUPABASE_ANON_KEY'),
+  supabaseSecretKey: () => required('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY'),
+  siteUrl: () => (read('NEXT_PUBLIC_SITE_URL') ?? 'http://localhost:3000').replace(/\/$/, ''),
+  cronSecret: () => read('CRON_SECRET'),
+
+  /** Demo mode: mock data sources + mock AI. Lets the whole product run with no paid keys. */
+  demoMode: () => read('SIGNALREACH_DEMO_MODE') === '1' || read('SIGNALREACH_DEMO_MODE') === 'true',
+
+  geminiApiKey: () => read('GEMINI_API_KEY'),
+  geminiModel: () => read('GEMINI_MODEL') ?? 'gemini-3.8-flash',
+  geminiScoringModel: () => read('GEMINI_SCORING_MODEL') ?? read('GEMINI_MODEL') ?? 'gemini-3.8-flash',
+
+  twitterApiIoKey: () => read('TWITTERAPI_IO_KEY'),
+  scrapeCreatorsKey: () => read('SCRAPECREATORS_API_KEY'),
+  redditClientId: () => read('REDDIT_CLIENT_ID'),
+  redditClientSecret: () => read('REDDIT_CLIENT_SECRET'),
+  redditUserAgent: () => read('REDDIT_USER_AGENT') ?? 'web:signalreach:1.0 (by /u/signalreach)',
+  unipileDsn: () => read('UNIPILE_DSN'),
+  unipileApiKey: () => read('UNIPILE_API_KEY'),
+  unipileAccountId: () => read('UNIPILE_ACCOUNT_ID'),
+  blueskyService: () => read('BLUESKY_SERVICE') ?? 'https://bsky.social',
+  blueskyIdentifier: () => read('BLUESKY_IDENTIFIER'),
+  blueskyAppPassword: () => read('BLUESKY_APP_PASSWORD'),
+
+  lemonApiKey: () => read('LEMONSQUEEZY_API_KEY'),
+  lemonStoreId: () => read('LEMONSQUEEZY_STORE_ID'),
+  lemonWebhookSecret: () => read('LEMONSQUEEZY_WEBHOOK_SECRET'),
+  lemonVariantPro: () => read('LEMONSQUEEZY_VARIANT_PRO'),
+  lemonVariantAgency: () => read('LEMONSQUEEZY_VARIANT_AGENCY'),
+
+  resendApiKey: () => read('RESEND_API_KEY'),
+  emailFrom: () => read('EMAIL_FROM') ?? 'SignalReach <alerts@signalreach.app>',
+};

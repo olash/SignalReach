@@ -1,0 +1,362 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { Lock, Send, Trash2, UserPlus, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { PageHeader } from '@/components/app/page-header';
+import { TagInput } from '@/components/tag-input';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Field, Input, Textarea } from '@/components/ui/input';
+import { Avatar, Segmented } from '@/components/ui/misc';
+import { Switch } from '@/components/ui/switch';
+import { deleteWorkspace, inviteMember, removeMember, revokeInvite, sendTestAlert, updateWorkspace } from '@/lib/actions/workspace';
+import { TONES, TONE_LABELS, type Tone } from '@/lib/ai/types';
+import type { Workspace } from '@/lib/auth';
+
+type Persona = 'freelancer' | 'agency' | 'saas';
+
+export function SettingsScreen({
+  workspace: ws,
+  userId,
+  isAdmin,
+  isOwner,
+  limits,
+  members,
+  invites,
+}: {
+  workspace: Workspace;
+  userId: string;
+  isAdmin: boolean;
+  isOwner: boolean;
+  limits: { alerts: boolean; seats: number; planName: string };
+  members: { userId: string; role: string; name: string | null; email: string; avatar: string | null }[];
+  invites: { id: string; email: string; created_at: string }[];
+}) {
+  const router = useRouter();
+  const [profile, setProfile] = useState({
+    name: ws.name,
+    persona: ws.persona as Persona,
+    website_url: ws.website_url ?? '',
+    product_name: ws.product_name ?? '',
+    offer_summary: ws.offer_summary ?? '',
+    ideal_customer: ws.ideal_customer ?? '',
+    pain_points: ws.pain_points,
+    competitors: ws.competitors,
+  });
+  const [tone, setTone] = useState<Tone>(ws.reply_tone as Tone);
+  const [signature, setSignature] = useState(ws.reply_signature ?? '');
+  const [webhook, setWebhook] = useState(ws.slack_webhook_url ?? '');
+  const [alertMin, setAlertMin] = useState(ws.alert_min_score);
+  const [digest, setDigest] = useState(ws.email_digest);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
+  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function save(section: string, patch: Parameters<typeof updateWorkspace>[1]) {
+    setBusy(section);
+    const res = await updateWorkspace(ws.id, patch);
+    setBusy(null);
+    if (!res.ok) toast.error(res.error);
+    else toast.success('Saved');
+  }
+
+  const seatsUsed = members.length + invites.length;
+
+  return (
+    <div>
+      <PageHeader title="Settings" description={`${ws.name} workspace`} />
+      <div className="mx-auto max-w-3xl space-y-5 px-5 py-6 sm:px-6">
+        {!isAdmin && <p className="rounded-lg bg-subtle px-4 py-3 text-[13px] text-muted">Only workspace admins can change these settings.</p>}
+
+        <Card>
+          <CardHeader title="Offer profile" description="The AI uses this to score posts and write replies. Be specific." />
+          <CardBody className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Workspace name" htmlFor="name">
+                <Input id="name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} disabled={!isAdmin} maxLength={80} />
+              </Field>
+              <Field label="You are a…" htmlFor="persona">
+                <select
+                  id="persona"
+                  value={profile.persona}
+                  onChange={(e) => setProfile({ ...profile, persona: e.target.value as Persona })}
+                  disabled={!isAdmin}
+                  className="h-9 w-full rounded-lg border border-line bg-panel px-3 text-sm shadow-xs focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
+                >
+                  <option value="freelancer">Freelancer or consultant</option>
+                  <option value="agency">Agency</option>
+                  <option value="saas">SaaS or product</option>
+                </select>
+              </Field>
+              <Field label="Website" htmlFor="website">
+                <Input id="website" value={profile.website_url} onChange={(e) => setProfile({ ...profile, website_url: e.target.value })} disabled={!isAdmin} placeholder="https://" />
+              </Field>
+              <Field label="Product or brand name" htmlFor="product">
+                <Input id="product" value={profile.product_name} onChange={(e) => setProfile({ ...profile, product_name: e.target.value })} disabled={!isAdmin} maxLength={120} />
+              </Field>
+            </div>
+            <Field label="What you offer" htmlFor="offer">
+              <Textarea id="offer" rows={3} value={profile.offer_summary} onChange={(e) => setProfile({ ...profile, offer_summary: e.target.value })} disabled={!isAdmin} maxLength={2000} />
+            </Field>
+            <Field label="Ideal customer" htmlFor="icp">
+              <Textarea id="icp" rows={2} value={profile.ideal_customer} onChange={(e) => setProfile({ ...profile, ideal_customer: e.target.value })} disabled={!isAdmin} maxLength={1000} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Problems you solve" htmlFor="pains">
+                <TagInput id="pains" value={profile.pain_points} onChange={(v) => setProfile({ ...profile, pain_points: v })} max={8} disabled={!isAdmin} />
+              </Field>
+              <Field label="Competitors / alternatives" htmlFor="comps">
+                <TagInput id="comps" value={profile.competitors} onChange={(v) => setProfile({ ...profile, competitors: v })} max={8} disabled={!isAdmin} />
+              </Field>
+            </div>
+          </CardBody>
+          {isAdmin && (
+            <CardFooter>
+              <Button
+                size="sm"
+                loading={busy === 'profile'}
+                onClick={() =>
+                  save('profile', {
+                    ...profile,
+                    website_url: profile.website_url.trim() || null,
+                    product_name: profile.product_name.trim() || null,
+                    offer_summary: profile.offer_summary.trim() || null,
+                    ideal_customer: profile.ideal_customer.trim() || null,
+                  })
+                }
+              >
+                Save profile
+              </Button>
+            </CardFooter>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader title="Reply style" description="Defaults for AI drafts. You can change tone per reply." />
+          <CardBody className="space-y-4">
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium">Default tone</p>
+              <Segmented value={tone} onChange={setTone} options={TONES.map((t) => ({ value: t, label: TONE_LABELS[t].label }))} />
+              <p className="mt-1.5 text-xs text-muted">{TONE_LABELS[tone].description}</p>
+            </div>
+            <Field label="Sign-off (optional)" htmlFor="sig" hint="Added only where it fits the platform, e.g. “Sam, I run a small UX studio”.">
+              <Input id="sig" value={signature} onChange={(e) => setSignature(e.target.value)} disabled={!isAdmin} maxLength={200} />
+            </Field>
+          </CardBody>
+          {isAdmin && (
+            <CardFooter>
+              <Button size="sm" loading={busy === 'reply'} onClick={() => save('reply', { reply_tone: tone, reply_signature: signature.trim() || null })}>
+                Save reply style
+              </Button>
+            </CardFooter>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Notifications"
+            description="Get hot leads the moment they're found."
+            action={!limits.alerts ? <Badge tone="accent">Pro</Badge> : undefined}
+          />
+          <CardBody className="space-y-5">
+            <Field
+              label="Slack or Discord webhook URL"
+              htmlFor="webhook"
+              hint={
+                limits.alerts ? (
+                  'Create an incoming webhook in Slack (or a channel webhook in Discord) and paste it here.'
+                ) : (
+                  <>
+                    Instant alerts are on Pro and Agency. <Link href="/app/billing" className="font-medium text-accent hover:underline">Upgrade</Link>
+                  </>
+                )
+              }
+            >
+              <div className="relative">
+                <Input id="webhook" value={webhook} onChange={(e) => setWebhook(e.target.value)} disabled={!isAdmin || !limits.alerts} placeholder="https://hooks.slack.com/services/…" />
+                {!limits.alerts && <Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />}
+              </div>
+            </Field>
+            {limits.alerts && (
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="alert-min" className="text-[13px] font-medium">
+                    Alert when score is at least
+                  </label>
+                  <span className="text-[13px] font-semibold tabular-nums">{alertMin}</span>
+                </div>
+                <input id="alert-min" type="range" min={50} max={95} step={5} value={alertMin} onChange={(e) => setAlertMin(Number(e.target.value))} disabled={!isAdmin} className="mt-3 w-full accent-[rgb(var(--ink))]" />
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-line px-4 py-3">
+              <div>
+                <p className="text-[13px] font-medium">Daily email digest</p>
+                <p className="text-xs text-muted">A morning summary of new signals above your inbox threshold, sent to every member.</p>
+              </div>
+              <Switch label="Daily email digest" checked={digest} onCheckedChange={setDigest} disabled={!isAdmin} />
+            </div>
+          </CardBody>
+          {isAdmin && (
+            <CardFooter className="justify-between">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!limits.alerts || !ws.slack_webhook_url}
+                loading={busy === 'test'}
+                onClick={async () => {
+                  setBusy('test');
+                  const res = await sendTestAlert(ws.id);
+                  setBusy(null);
+                  if (!res.ok) toast.error(res.error);
+                  else toast.success('Test alert sent');
+                }}
+              >
+                <Send className="h-3.5 w-3.5" /> Send test
+              </Button>
+              <Button
+                size="sm"
+                loading={busy === 'notify'}
+                onClick={() => save('notify', { email_digest: digest, ...(limits.alerts ? { slack_webhook_url: webhook.trim() || null, alert_min_score: alertMin } : {}) })}
+              >
+                Save notifications
+              </Button>
+            </CardFooter>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Team"
+            description={limits.seats > 1 ? `${seatsUsed} of ${limits.seats} seats used.` : 'Invite teammates and clients on the Agency plan.'}
+            action={limits.seats <= 1 ? <Badge tone="accent">Agency</Badge> : undefined}
+          />
+          <ul className="divide-y divide-line">
+            {members.map((m) => (
+              <li key={m.userId} className="flex items-center gap-3 px-5 py-3">
+                <Avatar name={m.name ?? m.email} src={m.avatar} size={28} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">
+                    {m.name ?? m.email} {m.userId === userId && <span className="font-normal text-muted">(you)</span>}
+                  </p>
+                  <p className="truncate text-xs text-muted">{m.email}</p>
+                </div>
+                <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'} className="capitalize">
+                  {m.role}
+                </Badge>
+                {isAdmin && m.role !== 'owner' && m.userId !== userId && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remove ${m.email}`}
+                    onClick={async () => {
+                      const res = await removeMember(ws.id, m.userId);
+                      if (!res.ok) toast.error(res.error);
+                      else router.refresh();
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </li>
+            ))}
+            {invites.map((i) => (
+              <li key={i.id} className="flex items-center gap-3 px-5 py-3">
+                <Avatar name={i.email} size={28} className="opacity-50" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">{i.email}</p>
+                  <p className="text-xs text-muted">Invitation pending</p>
+                </div>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={async () => {
+                    const res = await revokeInvite(ws.id, i.id);
+                    if (!res.ok) toast.error(res.error);
+                    else router.refresh();
+                  }}
+                >
+                  Revoke
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {isAdmin && (
+            <CardFooter className="justify-start">
+              <form
+                className="flex w-full gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  start(async () => {
+                    const res = await inviteMember(ws.id, inviteEmail);
+                    if (!res.ok) return void toast.error(res.error);
+                    toast.success(res.data.joinedNow ? 'Added to the workspace' : 'Invitation sent');
+                    setInviteEmail('');
+                    router.refresh();
+                  });
+                }}
+              >
+                <Input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="teammate@company.com" aria-label="Invite by email" disabled={limits.seats <= 1} />
+                <Button type="submit" size="md" variant="secondary" loading={pending} disabled={!inviteEmail.trim() || limits.seats <= 1}>
+                  <UserPlus className="h-4 w-4" /> Invite
+                </Button>
+              </form>
+            </CardFooter>
+          )}
+        </Card>
+
+        {isOwner && (
+          <Card className="border-danger/30">
+            <CardHeader title="Delete workspace" description="Permanently deletes this workspace, its keywords, signals and drafts. This can't be undone." />
+            <CardFooter className="bg-danger-soft/40">
+              <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete workspace
+              </Button>
+            </CardFooter>
+          </Card>
+        )}
+      </div>
+
+      <Dialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete this workspace?"
+        description={
+          <>
+            Type <span className="font-semibold text-ink">{ws.name}</span> to confirm.
+          </>
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={confirmName.trim() !== ws.name}
+              loading={busy === 'delete'}
+              onClick={async () => {
+                setBusy('delete');
+                const res = await deleteWorkspace(ws.id, confirmName);
+                setBusy(null);
+                if (!res.ok) return void toast.error(res.error);
+                toast.success('Workspace deleted');
+                router.replace('/app');
+                router.refresh();
+              }}
+            >
+              Delete forever
+            </Button>
+          </>
+        }
+      >
+        <Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} aria-label="Workspace name" autoFocus />
+      </Dialog>
+    </div>
+  );
+}

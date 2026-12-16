@@ -1,52 +1,27 @@
-import type { Metadata } from "next";
-import "./globals.css";
-import { Toaster } from "react-hot-toast";
-import Script from "next/script";
-import { AuthProvider } from "@/components/AuthContext";
+import type { Metadata, Viewport } from 'next';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
+import { Toaster } from 'sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import './globals.css';
 
 export const metadata: Metadata = {
-    title: "SignalReach | Intent-Based Outreach",
-    description:
-        "Stop spamming. Start listening. Shift from bulk cold outreach to signal-based intent capture.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
+  title: { default: 'SignalReach: find buyers already asking for you', template: '%s · SignalReach' },
+  description:
+    'SignalReach watches Reddit, X, LinkedIn, Hacker News and Bluesky for people asking for what you sell, scores their intent with AI and drafts a reply that sounds like you.',
+  openGraph: { type: 'website', siteName: 'SignalReach' },
 };
 
-export default function RootLayout({
-    children,
-}: Readonly<{
-    children: React.ReactNode;
-}>) {
-    return (
-        <html lang="en">
-            {/* Iconify Solar icon set via CDN */}
-            <Script
-                src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"
-                strategy="beforeInteractive"
-            />
-            <body className="antialiased text-[#111827] selection:bg-indigo-100 selection:text-indigo-900">
-                {/* Global Toaster — top-right */}
-                <Toaster
-                    position="top-right"
-                    toastOptions={{
-                        style: {
-                            fontFamily: "Inter, sans-serif",
-                            fontSize: "13px",
-                            borderRadius: "10px",
-                            border: "1px solid #E5E7EB",
-                            boxShadow: "0 4px 16px rgba(0,0,0,0.06)",
-                        },
-                        success: {
-                            iconTheme: { primary: "#4F46E5", secondary: "#fff" },
-                        },
-                    }}
-                />
+export const viewport: Viewport = { themeColor: '#fafaf9' };
 
-                {/* AuthProvider makes session available everywhere.
-                    The auth GATE lives in (dashboard)/layout.tsx only. */}
-                <AuthProvider>
-                    {children}
-                </AuthProvider>
-            </body>
-        </html>
-    );
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body className="min-h-screen font-sans">
+        <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+        <Toaster position="bottom-right" toastOptions={{ className: 'font-sans text-[13px]' }} />
+      </body>
+    </html>
+  );
 }
-

@@ -1,0 +1,184 @@
+'use client';
+import { useState } from 'react';
+import { CheckCircle2, ExternalLink, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+import { PageHeader } from '@/components/app/page-header';
+import { PricingTable } from '@/components/pricing-table';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonClass } from '@/components/ui/button';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { startCheckout } from '@/lib/actions/billing';
+import { PLANS, type PlanTier } from '@/lib/plans';
+import { cn } from '@/lib/utils';
+
+const STATUS_LABEL: Record<string, { label: string; tone: 'hot' | 'warm' | 'danger' | 'neutral' }> = {
+  active: { label: 'Active', tone: 'hot' },
+  on_trial: { label: 'Trial', tone: 'hot' },
+  past_due: { label: 'Payment due', tone: 'warm' },
+  cancelled: { label: 'Cancelled', tone: 'warm' },
+  paused: { label: 'Paused', tone: 'neutral' },
+  unpaid: { label: 'Unpaid', tone: 'danger' },
+  expired: { label: 'Expired', tone: 'neutral' },
+};
+
+const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null);
+
+export function BillingScreen({
+  plan,
+  status,
+  storedPlan,
+  renewsAt,
+  endsAt,
+  portalUrl,
+  usage,
+  limits,
+  billingConfigured,
+  intent,
+  upgraded,
+}: {
+  plan: PlanTier;
+  status: string;
+  storedPlan: PlanTier;
+  renewsAt: string | null;
+  endsAt: string | null;
+  portalUrl: string | null;
+  usage: { drafts: number; manualScans: number; workspaces: number };
+  limits: { drafts: number; manualScans: number; workspaces: number };
+  billingConfigured: boolean;
+  intent: 'pro' | 'agency' | null;
+  upgraded: boolean;
+}) {
+  const [loading, setLoading] = useState<PlanTier | null>(null);
+  const st = STATUS_LABEL[status] ?? { label: status, tone: 'neutral' as const };
+
+  async function checkout(target: 'pro' | 'agency') {
+    setLoading(target);
+    const res = await startCheckout(target);
+    if (!res.ok) {
+      setLoading(null);
+      toast.error(res.error);
+      return;
+    }
+    window.location.assign(res.data.url);
+  }
+
+  return (
+    <div>
+      <PageHeader title="Billing" description="Your plan, usage and invoices." />
+      <div className="mx-auto max-w-5xl space-y-6 px-5 py-6 sm:px-6">
+        {upgraded && (
+          <div className="flex items-start gap-3 rounded-xl border border-hot/25 bg-hot-soft/60 px-4 py-3 text-[13px]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 text-hot" />
+            <p>
+              <span className="font-medium">Thanks for upgrading.</span> Your plan updates as soon as the payment is confirmed, usually within a few seconds. Refresh if it still shows the old plan.
+            </p>
+          </div>
+        )}
+        {intent && plan === 'free' && !upgraded && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/25 bg-accent-soft/60 px-4 py-3">
+            <p className="flex items-center gap-2 text-[13px]">
+              <Sparkles className="h-4 w-4 text-accent" /> Your workspace is ready. Finish upgrading to {PLANS[intent].name} to unlock everything.
+            </p>
+            <Button size="sm" variant="accent" onClick={() => checkout(intent)} loading={loading === intent} disabled={!billingConfigured}>
+              Continue to checkout
+            </Button>
+          </div>
+        )}
+
+        <div className="grid gap-5 md:grid-cols-[1fr_1.2fr]">
+          <Card>
+            <CardHeader title="Current plan" />
+            <CardBody>
+              <div className="flex items-baseline gap-2">
+                <p className="text-2xl font-semibold tracking-tight">{PLANS[plan].name}</p>
+                {storedPlan !== 'free' && <Badge tone={st.tone}>{st.label}</Badge>}
+              </div>
+              <p className="mt-1 text-[13px] text-muted">
+                {plan === 'free'
+                  ? storedPlan !== 'free'
+                    ? `Your ${PLANS[storedPlan].name} subscription has ended.`
+                    : 'Free forever. Upgrade any time.'
+                  : status === 'cancelled' && endsAt
+                    ? `Cancelled. You keep ${PLANS[plan].name} until ${fmtDate(endsAt)}.`
+                    : renewsAt
+                      ? `$${PLANS[plan].priceMonthly}/month · renews ${fmtDate(renewsAt)}`
+                      : `$${PLANS[plan].priceMonthly}/month`}
+              </p>
+              {status === 'past_due' && <p className="mt-2 text-[13px] text-warm">Your last payment failed. Update your card to keep your plan.</p>}
+              {portalUrl && (
+                <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm', 'mt-4')}>
+                  Manage subscription &amp; invoices <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader title="Usage this month" description="Resets on the 1st (UTC)." />
+            <CardBody className="space-y-4">
+              <Meter label="AI reply drafts" used={usage.drafts} limit={limits.drafts} />
+              <Meter label="Manual scans" used={usage.manualScans} limit={limits.manualScans} />
+              <Meter label="Workspaces" used={usage.workspaces} limit={limits.workspaces} />
+            </CardBody>
+          </Card>
+        </div>
+
+        <div>
+          <h2 className="mb-4 text-sm font-semibold">Plans</h2>
+          <PricingTable
+            current={plan}
+            renderCta={(tier) =>
+              tier === plan ? (
+                <Button variant="secondary" className="w-full" disabled>
+                  Current plan
+                </Button>
+              ) : tier === 'free' ? (
+                portalUrl ? (
+                  <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('ghost', 'md', 'w-full')}>
+                    Cancel in portal
+                  </a>
+                ) : (
+                  <Button variant="ghost" className="w-full" disabled>
+                    Free
+                  </Button>
+                )
+              ) : plan !== 'free' && portalUrl ? (
+                <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass(tier === 'pro' ? 'secondary' : 'primary', 'md', 'w-full')}>
+                  Switch in portal
+                </a>
+              ) : (
+                <Button
+                  variant={tier === 'pro' ? 'primary' : 'secondary'}
+                  className="w-full"
+                  onClick={() => checkout(tier)}
+                  loading={loading === tier}
+                  disabled={!billingConfigured}
+                  data-testid={`upgrade-${tier}`}
+                >
+                  Upgrade to {PLANS[tier].name}
+                </Button>
+              )
+            }
+          />
+          {!billingConfigured && <p className="mt-3 text-center text-xs text-faint">Billing isn&apos;t configured on this deployment yet (set the Lemon Squeezy environment variables).</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const pctUsed = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
+  return (
+    <div>
+      <div className="flex justify-between text-[13px]">
+        <span>{label}</span>
+        <span className="tabular-nums text-muted">
+          {used.toLocaleString()} / {limit.toLocaleString()}
+        </span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-accent-soft" role="progressbar" aria-label={label} aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit}>
+        <div className={cn('h-full rounded-full', pctUsed >= 90 ? 'bg-danger' : 'bg-accent')} style={{ width: `${pctUsed}%` }} />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,26 @@
+{
+  "tweets": [
+    {
+      "type": "tweet",
+      "id": "1868123456789012345",
+      "url": "https://x.com/maya_builds/status/1868123456789012345",
+      "text": "Can anyone recommend a CRM for a 5 person agency? HubSpot pricing is getting silly.",
+      "createdAt": "Mon Dec 14 09:12:44 +0000 2026",
+      "lang": "en",
+      "likeCount": 4,
+      "replyCount": 7,
+      "retweetCount": 0,
+      "author": { "userName": "maya_builds", "name": "Maya Chen", "profilePicture": "https://pbs.twimg.com/profile_images/1/a.jpg" }
+    },
+    {
+      "type": "tweet",
+      "id": "1868123456789099999",
+      "text": "no url on this one, looking for a CRM that doesn't suck",
+      "createdAt": "Mon Dec 14 10:00:00 +0000 2026",
+      "author": { "userName": "ops_daniel", "name": "Daniel" }
+    },
+    { "type": "tweet", "id": "", "text": "missing id is dropped" }
+  ],
+  "has_next_page": false,
+  "next_cursor": ""
+}

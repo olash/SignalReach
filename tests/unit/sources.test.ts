@@ -1,0 +1,180 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import hn from '../fixtures/hn-search.json';
+import tw from '../fixtures/twitterapi-search.json';
+import rd from '../fixtures/reddit-search.json';
+import sc from '../fixtures/scrapecreators-reddit.json';
+import bs from '../fixtures/bluesky-search.json';
+import li from '../fixtures/unipile-linkedin.json';
+import { hackerNewsAdapter, mapHnHit } from '@/lib/sources/hackernews';
+import { buildTwitterQuery, mapTweet, twitterApiIoAdapter, xSinceOperator } from '@/lib/sources/twitter';
+import { extractRedditPosts, mapRedditPost, redditScrapeCreatorsAdapter } from '@/lib/sources/reddit';
+import { mapBskyPost } from '@/lib/sources/bluesky';
+import { linkedInUnipileAdapter, mapLinkedInPost } from '@/lib/sources/linkedin';
+import { fetchJson, htmlToText, toIso } from '@/lib/sources/http';
+import { mockPostsFor } from '@/lib/sources/mock';
+import { getAdapter } from '@/lib/sources';
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+}
+
+const since = new Date('2026-12-09T00:00:00Z');
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('http helpers', () => {
+  it('converts HN HTML to text', () => {
+    expect(htmlToText('Hi<p>there &amp; <a href="x">you</a>&#x27;re')).toBe("Hi\n\nthere & you're");
+  });
+  it('parses seconds, milliseconds and strings to ISO', () => {
+    expect(toIso(1797300000)).toBe('2026-12-15T02:00:00.000Z');
+    expect(toIso(1797300000000)).toBe('2026-12-15T02:00:00.000Z');
+    expect(toIso('Mon Dec 14 09:12:44 +0000 2026')).toBe('2026-12-14T09:12:44.000Z');
+    expect(toIso('not a date')).toBeNull();
+    expect(toIso(null)).toBeNull();
+  });
+  it('retries on 429 then succeeds', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 429, { 'retry-after': '0' })).mockResolvedValueOnce(jsonResponse({ ok: 1 }));
+    await expect(fetchJson('https://x.test', { provider: 't' })).resolves.toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('does not retry on 401 and names the provider', async () => {
+    fetchMock.mockResolvedValue(new Response('bad key', { status: 401 }));
+    await expect(fetchJson('https://x.test', { provider: 'twitterapi.io' })).rejects.toThrow(/twitterapi\.io responded 401/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Hacker News (real recorded response)', () => {
+  it('maps every hit to a post with an HN permalink', () => {
+    const posts = hn.hits.map((h) => mapHnHit(h as never)).filter(Boolean);
+    expect(posts.length).toBe(hn.hits.length);
+    for (const p of posts) {
+      expect(p!.platform).toBe('hackernews');
+      expect(p!.url).toMatch(/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/);
+      expect(p!.content.length).toBeGreaterThan(0);
+      expect(p!.content).not.toMatch(/<\/?(p|a|i)>/);
+      expect(p!.postedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    }
+  });
+  it('builds the Algolia query with a time filter', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(hn));
+    await hackerNewsAdapter.search({ query: 'looking for a CRM', since, limit: 30 });
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.hostname).toBe('hn.algolia.com');
+    expect(url.searchParams.get('numericFilters')).toBe(`created_at_i>${since.getTime() / 1000}`);
+    expect(url.searchParams.get('tags')).toBe('(story,comment)');
+  });
+});
+
+describe('X via TwitterAPI.io', () => {
+  it('formats the since operator', () => {
+    expect(xSinceOperator(new Date('2026-12-09T05:06:07Z'))).toBe('since:2026-12-09_05:06:07_UTC');
+    expect(buildTwitterQuery('looking for a CRM', since)).toBe('"looking for a CRM" since:2026-12-09_00:00:00_UTC -filter:retweets');
+    expect(buildTwitterQuery('crm', since)).toBe('crm since:2026-12-09_00:00:00_UTC -filter:retweets');
+  });
+  it('maps tweets and drops ones without ids', () => {
+    const posts = tw.tweets.map((t) => mapTweet(t)).filter(Boolean);
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toMatchObject({ externalId: '1868123456789012345', authorHandle: 'maya_builds', authorUrl: 'https://x.com/maya_builds', engagement: { likes: 4, replies: 7, reposts: 0 } });
+    expect(posts[1]!.url).toBe('https://x.com/ops_daniel/status/1868123456789099999');
+  });
+  it('sends the API key header', async () => {
+    vi.stubEnv('TWITTERAPI_IO_KEY', 'test-key');
+    fetchMock.mockResolvedValue(jsonResponse(tw));
+    const posts = await twitterApiIoAdapter.search({ query: 'crm', since, limit: 10 });
+    expect(posts).toHaveLength(2);
+    expect(fetchMock.mock.calls[0][1].headers['X-API-Key']).toBe('test-key');
+  });
+});
+
+describe('Reddit', () => {
+  it('extracts posts from an official listing and skips NSFW/removed', () => {
+    const posts = extractRedditPosts(rd).map(mapRedditPost).filter(Boolean);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      externalId: '1hd8x2k',
+      community: 'r/smallbusiness',
+      url: 'https://www.reddit.com/r/smallbusiness/comments/1hd8x2k/looking_for_a_crm/',
+      authorUrl: 'https://www.reddit.com/user/agency_owner_22',
+    });
+  });
+  it('handles the reseller envelope', async () => {
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    fetchMock.mockResolvedValue(jsonResponse(sc));
+    const posts = await redditScrapeCreatorsAdapter.search({ query: 'pipedrive alternative', since, limit: 10 });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ community: 'r/SaaS', engagement: { score: 30, replies: 22 } });
+  });
+});
+
+describe('Bluesky', () => {
+  it('builds bsky.app links from AT URIs', () => {
+    const posts = bs.posts.map((p) => mapBskyPost(p as never)).filter(Boolean);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.url).toBe('https://bsky.app/profile/nadia.bsky.social/post/3lbx2k7yyy');
+  });
+});
+
+describe('LinkedIn via Unipile', () => {
+  it('maps posts', () => {
+    const p = mapLinkedInPost(li.items[0]);
+    expect(p).toMatchObject({ externalId: 'urn:li:activity:7272727272', authorUrl: 'https://www.linkedin.com/in/lena-fischer', postedAt: '2026-12-12T08:30:00.000Z' });
+  });
+  it('POSTs a posts search for the configured account', async () => {
+    vi.stubEnv('UNIPILE_DSN', 'api9.unipile.com:13999');
+    vi.stubEnv('UNIPILE_API_KEY', 'k');
+    vi.stubEnv('UNIPILE_ACCOUNT_ID', 'acc_1');
+    fetchMock.mockResolvedValue(jsonResponse(li));
+    const posts = await linkedInUnipileAdapter.search({ query: 'crm', since: new Date(Date.now() - 3 * 864e5), limit: 10 });
+    expect(posts).toHaveLength(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('https://api9.unipile.com:13999/api/v1/linkedin/search?account_id=acc_1');
+    expect(JSON.parse(init.body)).toMatchObject({ category: 'posts', keywords: 'crm', date_posted: 'past_week' });
+  });
+});
+
+describe('provider selection', () => {
+  it('uses demo adapters in demo mode', () => {
+    vi.stubEnv('SIGNALREACH_DEMO_MODE', '1');
+    expect(getAdapter('linkedin')?.provider).toBe('demo');
+  });
+  it('picks official Reddit over the reseller when both are configured', () => {
+    vi.stubEnv('SIGNALREACH_DEMO_MODE', '');
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    expect(getAdapter('reddit')?.provider).toBe('scrapecreators');
+    vi.stubEnv('REDDIT_CLIENT_ID', 'id');
+    vi.stubEnv('REDDIT_CLIENT_SECRET', 'secret');
+    expect(getAdapter('reddit')?.provider).toBe('reddit-official');
+  });
+  it('returns null for unconfigured paid platforms but always has HN', () => {
+    vi.stubEnv('SIGNALREACH_DEMO_MODE', '');
+    vi.stubEnv('TWITTERAPI_IO_KEY', '');
+    expect(getAdapter('twitter')).toBeNull();
+    expect(getAdapter('hackernews')?.provider).toBe('hn-algolia');
+  });
+});
+
+describe('demo data', () => {
+  it('is deterministic per day and contains the keyword', () => {
+    const now = new Date('2026-12-16T12:00:00Z');
+    const a = mockPostsFor('reddit', 'invoice software', since, now);
+    const b = mockPostsFor('reddit', 'invoice software', since, now);
+    expect(a).toEqual(b);
+    expect(a.length).toBeGreaterThanOrEqual(3);
+    for (const p of a) {
+      expect(p.content).toContain('invoice software');
+      expect(new Date(p.postedAt!).getTime()).toBeGreaterThanOrEqual(since.getTime());
+    }
+    const nextDay = mockPostsFor('reddit', 'invoice software', since, new Date('2026-12-17T12:00:00Z'));
+    expect(nextDay[0].externalId).not.toBe(a[0].externalId);
+  });
+});
