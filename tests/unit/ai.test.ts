@@ -101,4 +101,13 @@ describe('AI facade', () => {
     expect(a).toMatch(/I built Ledgerly/);
     expect(a).not.toBe(b);
   });
+  it('freelancer and agency drafts describe the service from the offer summary', () => {
+    const post = { content: 'x', authorName: null };
+    const free = heuristicDraft({ offer: { persona: 'freelancer', offerSummary: 'I design onboarding flows for SaaS. Ten years in.' }, platform: 'reddit', tone: 'friendly', post });
+    expect(free).toContain('Full disclosure, I design onboarding flows for SaaS, so I\'m happy');
+    const agency = heuristicDraft({ offer: { persona: 'agency', offerSummary: 'We build Shopify stores for DTC brands.' }, platform: 'reddit', tone: 'friendly', post });
+    expect(agency).toContain("we build Shopify stores for DTC brands, so we're happy to share how we'd approach it");
+    const bare = heuristicDraft({ offer: { persona: 'freelancer', offerSummary: 'Conversion copywriting' }, platform: 'reddit', tone: 'friendly', post });
+    expect(bare).toContain('I work on conversion copywriting');
+  });
 });

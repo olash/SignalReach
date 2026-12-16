@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Platform } from '@/lib/platforms';
+import { PLATFORMS, type Platform } from '@/lib/platforms';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
 // Demo/test data source. Produces realistic, keyword-aware posts with a deliberate mix of
@@ -64,9 +64,12 @@ export function mockPostsFor(platform: Platform, keyword: string, since: Date, n
   const count = Math.min(limit, 3 + (seed % 3));
   const windowMs = Math.max(60_000, now.getTime() - since.getTime());
   const posts: SourcePost[] = [];
+  // Walk the templates from a per-keyword start, offset by platform, so the same keyword
+  // doesn't produce the same post on every network.
+  const start = hash(`${keyword.toLowerCase()}|${day}`) + Math.max(0, PLATFORMS.indexOf(platform)) * 5;
   for (let i = 0; i < count; i++) {
     const h = hash(`${seed}|${i}`);
-    const tpl = TEMPLATES[h % TEMPLATES.length];
+    const tpl = TEMPLATES[(start + i) % TEMPLATES.length];
     const [handle, name] = AUTHORS[(h >>> 4) % AUTHORS.length];
     const communities = COMMUNITIES[platform];
     const community = communities.length ? communities[(h >>> 8) % communities.length] : null;

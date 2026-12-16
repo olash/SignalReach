@@ -51,6 +51,17 @@ export function heuristicScore(post: PostToScore): ScoreResult {
   return { id: post.id, score, intent, reason };
 }
 
+/** "I design onboarding flows for SaaS" from the offer summary, falling back to the name. */
+function serviceLine(offer: OfferProfile): string {
+  const first = (offer.offerSummary ?? '').split(/(?<=[.!?])\s/)[0]?.trim().replace(/[.!?]+$/, '');
+  if (first && first.length <= 140) {
+    if (/^i\b/i.test(first)) return `I${first.slice(1)}`;
+    if (/^we\b/i.test(first)) return `w${first.slice(1)}`;
+    return `I work on ${first.charAt(0).toLowerCase()}${first.slice(1)}`;
+  }
+  return offer.productName ? `I run ${offer.productName}` : 'I do this kind of work';
+}
+
 export function heuristicDraft(opts: {
   offer: OfferProfile;
   platform: Platform;
@@ -75,7 +86,11 @@ export function heuristicDraft(opts: {
   const disclosure =
     opts.offer.persona === 'saas'
       ? `Full disclosure, I built ${name}, which is aimed at exactly this — happy to share how others set it up.`
-      : `I do this kind of work (${name}) and I'm happy to share how I'd approach it, no strings attached.`;
+      : (() => {
+          const line = serviceLine(opts.offer);
+          const we = /^we\b/.test(line);
+          return `Full disclosure, ${line}, so ${we ? "we're" : "I'm"} happy to share how ${we ? 'we' : 'I'}'d approach it, no strings attached.`;
+        })();
   const close = 'What does your current setup look like?';
   const opener = openers[(opts.variant ?? 0) % openers.length];
   let text = `${opener} ${helpByTone[opts.tone]} ${disclosure} ${close}`;

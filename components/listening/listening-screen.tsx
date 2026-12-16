@@ -57,6 +57,7 @@ export function ListeningScreen({
   const excludes = keywords.filter((k) => k.kind === 'exclude');
   const { scanning, scan } = useScan(workspace.id, runs[0] ? { id: runs[0].id, status: runs[0].status, inserted: runs[0].inserted, created_at: runs[0].created_at, finished_at: runs[0].finished_at } : null);
   const [platforms, setPlatforms] = useState(workspace.platforms);
+  const [savingPlatforms, setSavingPlatforms] = useState(false);
   const [minScore, setMinScore] = useState(workspace.minScore);
   const [excluded, setExcluded] = useState(workspace.excludedCommunities);
   const [suggestions, setSuggestions] = useState<{ keywords: string[]; negativeKeywords: string[] } | null>(null);
@@ -81,7 +82,8 @@ export function ListeningScreen({
     if (!next.length) return toast.error('Keep at least one platform on.');
     const prev = platforms;
     setPlatforms(next);
-    const res = await updateWorkspace(workspace.id, { platforms: next });
+    setSavingPlatforms(true);
+    const res = await updateWorkspace(workspace.id, { platforms: next }).finally(() => setSavingPlatforms(false));
     if (!res.ok) {
       setPlatforms(prev);
       toast.error(res.error);
@@ -256,7 +258,7 @@ export function ListeningScreen({
                         <Lock className="h-4 w-4 text-faint" />
                       </Link>
                     ) : (
-                      <Switch label={PLATFORM_META[p].label} checked={platforms.includes(p)} disabled={!canEdit || unavailable} onCheckedChange={(v) => togglePlatform(p, v)} />
+                      <Switch label={PLATFORM_META[p].label} checked={platforms.includes(p)} disabled={!canEdit || unavailable || savingPlatforms} onCheckedChange={(v) => togglePlatform(p, v)} />
                     )}
                   </div>
                 );

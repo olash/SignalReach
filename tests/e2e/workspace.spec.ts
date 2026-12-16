@@ -110,6 +110,7 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   const bluesky = page.getByRole('switch', { name: 'Bluesky' });
   await bluesky.click();
   await expect(bluesky).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Bluesky off' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('switch', { name: 'Bluesky' })).toHaveAttribute('aria-checked', 'false');
   await page.getByRole('switch', { name: 'Bluesky' }).click();

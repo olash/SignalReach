@@ -118,24 +118,43 @@ export function InboxScreen({
         }
       }
       setChecked(new Set());
-      const res = await setSignalStatus(ids, status);
-      if (!res.ok) {
-        setItems(prev);
-        toast.error(res.error);
-        return;
-      }
+      const pending = setSignalStatus(ids, status);
+      // Offer Undo straight away rather than after the round trip.
+      let toastId: string | number | undefined;
       if (!stays) {
         const label = status === 'archived' ? 'Archived' : `Moved to ${status}`;
-        toast(`${label}${ids.length > 1 ? ` (${ids.length})` : ''}`, {
+        const removed = prev.filter((s) => ids.includes(s.id));
+        toastId = toast(`${label}${ids.length > 1 ? ` (${ids.length})` : ''}`, {
+          duration: 8000,
           action: {
             label: 'Undo',
             onClick: async () => {
+              const done = await pending;
+              if (!done.ok) return;
+              setItems((curr) => {
+                const have = new Set(curr.map((s) => s.id));
+                const restored = [...curr];
+                for (const s of removed) {
+                  if (have.has(s.id)) continue;
+                  restored.splice(Math.min(prev.indexOf(s), restored.length), 0, s);
+                }
+                return restored;
+              });
               const groups = new Map<SignalStatus, string[]>();
               for (const [id, st] of previous) groups.set(st, [...(groups.get(st) ?? []), id]);
-              for (const [st, group] of groups) await setSignalStatus(group, st);
+              for (const [st, group] of groups) {
+                const undone = await setSignalStatus(group, st);
+                if (!undone.ok) toast.error(undone.error);
+              }
             },
           },
         });
+      }
+      const res = await pending;
+      if (!res.ok) {
+        if (toastId !== undefined) toast.dismiss(toastId);
+        setItems(prev);
+        toast.error(res.error);
       }
     },
     [items, filters.view, selectedId],
