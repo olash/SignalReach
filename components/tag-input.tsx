@@ -1,0 +1,79 @@
+'use client';
+import { useState, type KeyboardEvent } from 'react';
+import { X } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+export function TagInput({
+  value,
+  onChange,
+  placeholder,
+  max,
+  tone = 'neutral',
+  id,
+  disabled,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  placeholder?: string;
+  max?: number;
+  tone?: 'neutral' | 'danger';
+  id?: string;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState('');
+  const atMax = max !== undefined && value.length >= max;
+
+  function commit(raw: string) {
+    const parts = raw.split(',').map((s) => s.trim()).filter((s) => s.length >= 2);
+    const next = [...value];
+    for (const p of parts) {
+      if (max !== undefined && next.length >= max) break;
+      if (!next.some((v) => v.toLowerCase() === p.toLowerCase())) next.push(p);
+    }
+    onChange(next);
+    setDraft('');
+  }
+
+  function onKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      if (draft.trim()) commit(draft);
+    } else if (e.key === 'Backspace' && !draft && value.length) {
+      onChange(value.slice(0, -1));
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex min-h-[40px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-panel px-2 py-1.5 shadow-xs focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20',
+        disabled && 'opacity-60',
+      )}
+    >
+      {value.map((tag) => (
+        <span
+          key={tag}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[13px]',
+            tone === 'danger' ? 'border-danger/20 bg-danger-soft text-danger' : 'border-line bg-subtle text-ink',
+          )}
+        >
+          {tag}
+          <button type="button" disabled={disabled} onClick={() => onChange(value.filter((t) => t !== tag))} className="rounded text-faint hover:text-ink" aria-label={`Remove ${tag}`}>
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ))}
+      <input
+        id={id}
+        value={draft}
+        disabled={disabled || atMax}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={onKey}
+        onBlur={() => draft.trim() && commit(draft)}
+        placeholder={atMax ? `Limit of ${max} reached` : value.length ? '' : placeholder}
+        className="min-w-[140px] flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-faint"
+      />
+    </div>
+  );
+}
