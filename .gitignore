@@ -19,3 +19,13 @@ npm-debug.log*
 # Misc
 .DS_Store
 *.pem
+
+# Local env / test output
+.env
+.env.test
+.env*.local
+/test-results/
+/playwright-report/
+/supabase/.temp/
+/supabase/.branches/
+*.tsbuildinfo

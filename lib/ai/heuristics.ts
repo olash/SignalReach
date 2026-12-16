@@ -1,0 +1,126 @@
+import { PLATFORM_META, type Platform } from '@/lib/platforms';
+import { finalizeDraft } from './prompts';
+import type { Intent, OfferExtraction, OfferProfile, PostToScore, ScoreResult, Tone } from './types';
+
+// Rule-based stand-ins for the LLM. Used in demo mode, in tests, and as a fallback when the
+// model call fails, so a scan never loses posts because the AI provider had a bad minute.
+
+const RULES: { re: RegExp; points: number; intent?: Intent }[] = [
+  { re: /\b(looking for|searching for|in the market for)\b/i, points: 30, intent: 'recommendation' },
+  { re: /\b(can|could) (anyone|someone|you) recommend\b|\brecommendations?\b|\bany suggestions\b/i, points: 30, intent: 'recommendation' },
+  { re: /\balternatives? (to|for)\b|\bswitch(ing)? (from|away)\b/i, points: 28, intent: 'competitor_pain' },
+  { re: /\b(we're|we are|i'm|i am) hiring\b|\bhire (a|an)\b|\bcontract (work|role)\b|\bneed (a|an) (freelancer|agency|consultant|developer|designer)\b/i, points: 30, intent: 'hiring' },
+  { re: /\b(budget|per month|\/mo|pricing|price|pay for|willing to pay)\b/i, points: 15, intent: 'buying' },
+  { re: /\b(by friday|this week|asap|urgent|deadline|need to decide)\b/i, points: 12, intent: 'buying' },
+  { re: /\b(doubled|too expensive|support is|frustrat|terrible|clunky|outgrown|fed up)\b/i, points: 15, intent: 'competitor_pain' },
+  { re: /\b(how do (you|i|we)|anyone (have|know|use)|what('s| is) your (stack|setup))\b/i, points: 15, intent: 'question' },
+  { re: /\?/, points: 6 },
+];
+
+const NEGATIVE: RegExp[] = [
+  /\b(i|we) (just )?(launched|built|made|shipped)\b/i,
+  /\b(offering|open to new clients|for hire|portfolio in bio|dm me for|check out my)\b/i,
+  /\b(hot take|overrated|not selling anything|nerding out)\b/i,
+];
+
+export function heuristicScore(post: PostToScore): ScoreResult {
+  const text = `${post.title ?? ''}\n${post.content}`;
+  let score = 22;
+  const intents = new Map<Intent, number>();
+  for (const r of RULES) {
+    if (r.re.test(text)) {
+      score += r.points;
+      if (r.intent) intents.set(r.intent, (intents.get(r.intent) ?? 0) + r.points);
+    }
+  }
+  const negative = NEGATIVE.some((re) => re.test(text));
+  if (negative) score = Math.min(score, 12);
+  score = Math.max(0, Math.min(98, score));
+  const intent: Intent = negative
+    ? 'other'
+    : ([...intents.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'other');
+  const reason = negative
+    ? 'Author appears to be promoting or offering something, not looking to buy.'
+    : score >= 80
+      ? 'Explicitly asking for a solution, with clear buying signals.'
+      : score >= 60
+        ? 'Describes a relevant problem and is open to options.'
+        : score >= 40
+          ? 'On-topic discussion without a clear need yet.'
+          : 'Mentions the topic only in passing.';
+  return { id: post.id, score, intent, reason };
+}
+
+export function heuristicDraft(opts: {
+  offer: OfferProfile;
+  platform: Platform;
+  tone: Tone;
+  post: { content: string; authorName: string | null };
+  signature?: string | null;
+  variant?: number;
+}): string {
+  const name = opts.offer.productName || 'what I work on';
+  const who = opts.post.authorName?.split(' ')[0];
+  const openers = [
+    `${who ? `Hey ${who} — ` : ''}been in a very similar spot, so this one caught my eye.`,
+    `${who ? `${who}, ` : ''}the detail about your timeline matters a lot here.`,
+    `Quick thought from someone who deals with this every week:`,
+  ];
+  const helpByTone: Record<Tone, string> = {
+    friendly: 'What helped us most was writing down the one workflow that hurts today and testing options against just that.',
+    professional: 'A useful filter is to shortlist options against the single workflow that costs your team the most time today.',
+    direct: "Honestly, most tools look the same in demos — judge them on the one workflow that's actually breaking for you.",
+    expert: 'In practice, the deciding factor is usually how well a tool handles your highest-volume workflow, not the feature list.',
+  };
+  const disclosure =
+    opts.offer.persona === 'saas'
+      ? `Full disclosure, I built ${name}, which is aimed at exactly this — happy to share how others set it up.`
+      : `I do this kind of work (${name}) and I'm happy to share how I'd approach it, no strings attached.`;
+  const close = 'What does your current setup look like?';
+  const opener = openers[(opts.variant ?? 0) % openers.length];
+  let text = `${opener} ${helpByTone[opts.tone]} ${disclosure} ${close}`;
+  if (opts.signature) text += `\n${opts.signature}`;
+  if (text.length > PLATFORM_META[opts.platform].replyLimit) {
+    text = `${opener} ${disclosure} ${close}`;
+  }
+  return finalizeDraft(text, opts.platform);
+}
+
+export function heuristicOffer(persona: OfferProfile['persona'], websiteText: string, url: string): OfferExtraction {
+  const host = (() => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return url;
+    }
+  })();
+  const name = host.split('.')[0];
+  const productName = name ? name.charAt(0).toUpperCase() + name.slice(1) : null;
+  const firstSentence = websiteText.replace(/\s+/g, ' ').split(/(?<=[.!?])\s/)[0]?.slice(0, 240) ?? '';
+  const topic = persona === 'saas' ? 'software' : 'services';
+  return {
+    productName,
+    offerSummary: firstSentence || `${productName} provides ${topic} for growing teams.`,
+    idealCustomer: persona === 'saas' ? 'Founders and operators at small B2B companies.' : 'Startups and small businesses that need expert help.',
+    painPoints: ['Too much manual work', 'Hard to find the right tool', 'Current solution is expensive'],
+    competitors: [],
+    suggestedKeywords:
+      persona === 'saas'
+        ? [`looking for a ${name} alternative`, 'can anyone recommend a tool', 'best tool for small teams', 'switching from spreadsheets']
+        : ['looking for a freelancer', 'need help with our website', 'recommend an agency', 'hiring a contractor'],
+    negativeKeywords: ['for hire', 'my portfolio', 'i just launched'],
+  };
+}
+
+export function heuristicKeywords(offer: OfferProfile): { keywords: string[]; negativeKeywords: string[] } {
+  const base = offer.productName?.toLowerCase();
+  const competitorKeywords = (offer.competitors ?? []).slice(0, 3).map((c) => `alternative to ${c}`);
+  const generic =
+    offer.persona === 'saas'
+      ? ['can anyone recommend a tool', 'looking for software to', 'best tool for small teams']
+      : ['looking for a freelancer', 'recommend an agency', 'need help with'];
+  return {
+    keywords: [...competitorKeywords, ...generic, ...(base ? [`${base} alternative`] : [])].slice(0, 10),
+    negativeKeywords: ['for hire', 'my portfolio', 'i just launched'],
+  };
+}

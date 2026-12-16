@@ -1,0 +1,28 @@
+{
+  "kind": "Listing",
+  "data": {
+    "after": null,
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "1hd8x2k",
+          "name": "t3_1hd8x2k",
+          "title": "Looking for a CRM recommendation for a small agency",
+          "selftext": "We're 6 people and have outgrown spreadsheets. Budget ~$150/mo. What do you use?",
+          "author": "agency_owner_22",
+          "subreddit": "smallbusiness",
+          "permalink": "/r/smallbusiness/comments/1hd8x2k/looking_for_a_crm/",
+          "url": "https://www.reddit.com/r/smallbusiness/comments/1hd8x2k/looking_for_a_crm/",
+          "created_utc": 1797300000,
+          "score": 12,
+          "num_comments": 9,
+          "over_18": false,
+          "stickied": false
+        }
+      },
+      { "kind": "t3", "data": { "id": "nsfw1", "title": "nsfw post", "selftext": "x", "over_18": true, "created_utc": 1797300000 } },
+      { "kind": "t3", "data": { "id": "rm1", "title": "", "selftext": "[removed]", "created_utc": 1797300000 } }
+    ]
+  }
+}

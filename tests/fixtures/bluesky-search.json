@@ -1,0 +1,13 @@
+{
+  "posts": [
+    {
+      "uri": "at://did:plc:abc123/app.bsky.feed.post/3lbx2k7yyy",
+      "cid": "bafy",
+      "author": { "did": "did:plc:abc123", "handle": "nadia.bsky.social", "displayName": "Nadia K", "avatar": "https://cdn.bsky.app/a.jpg" },
+      "record": { "$type": "app.bsky.feed.post", "text": "Any recommendations for a lightweight CRM? Tired of Salesforce.", "createdAt": "2026-12-14T11:00:00.000Z" },
+      "likeCount": 3, "replyCount": 2, "repostCount": 0, "indexedAt": "2026-12-14T11:00:01.000Z"
+    },
+    { "uri": "at://did:plc:x/app.bsky.feed.post/empty", "author": { "handle": "x.bsky.social" }, "record": { "text": "" } }
+  ],
+  "cursor": "25"
+}

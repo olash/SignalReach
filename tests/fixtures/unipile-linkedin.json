@@ -1,0 +1,19 @@
+{
+  "object": "LinkedinSearch",
+  "items": [
+    {
+      "type": "POST",
+      "id": "7272727272",
+      "social_id": "urn:li:activity:7272727272",
+      "share_url": "https://www.linkedin.com/posts/lena-fischer_crm-activity-7272727272",
+      "text": "We're evaluating CRMs this quarter for our 40-person sales team. What has worked for you?",
+      "date": "2d",
+      "parsed_datetime": "2026-12-12T08:30:00.000Z",
+      "reaction_counter": 18,
+      "comment_counter": 11,
+      "repost_counter": 1,
+      "author": { "name": "Lena Fischer", "public_identifier": "lena-fischer", "headline": "VP Sales at Brightline", "is_company": false }
+    }
+  ],
+  "cursor": null
+}

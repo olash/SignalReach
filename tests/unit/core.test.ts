@@ -1,0 +1,170 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { createHmac } from 'node:crypto';
+import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from '@/lib/pipeline/matching';
+import { scanWindowStart } from '@/lib/pipeline/scan';
+import { describeInterval, effectivePlan, planLimits } from '@/lib/plans';
+import { planForVariant, profileUpdateFromWebhook, verifySignature } from '@/lib/billing/lemonsqueezy';
+import { assertPublicHost, extractText, normalizeUrl } from '@/lib/web/fetch-site';
+import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
+import { chunk, mapWithConcurrency, timeAgo, truncate } from '@/lib/utils';
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('keyword matching', () => {
+  it('matches exact phrases and all-words', () => {
+    expect(keywordMatches('Can anyone recommend a CRM for agencies?', 'recommend a CRM')).toBe(true);
+    expect(keywordMatches('Which CRM would you recommend for us?', 'recommend a CRM')).toBe(true);
+    expect(keywordMatches('I love my crm', 'recommend a CRM')).toBe(false);
+  });
+  it('respects word boundaries', () => {
+    expect(keywordMatches('Our scrm tool', 'crm')).toBe(false);
+    expect(keywordMatches('CRM.', 'crm')).toBe(true);
+  });
+  it('handles smart quotes and case', () => {
+    expect(keywordMatches('We’re LOOKING FOR a designer', "we're looking for")).toBe(true);
+  });
+  it('excludes on phrases, not substrings', () => {
+    expect(isExcluded('I am a freelancer looking for clients', ['free'])).toBeNull();
+    expect(isExcluded('Open to work — portfolio in bio', ['portfolio in bio'])).toBe('portfolio in bio');
+  });
+  it('normalises subreddit names', () => {
+    expect(isCommunityExcluded('r/Freelance', ['freelance'])).toBe(true);
+    expect(isCommunityExcluded('r/SaaS', ['/r/startups'])).toBe(false);
+    expect(isCommunityExcluded(null, ['x'])).toBe(false);
+  });
+  it('returns all matched keywords', () => {
+    expect(matchedKeywords('alternative to HubSpot? need a CRM', ['alternative to hubspot', 'need a crm', 'zendesk'])).toEqual([
+      'alternative to hubspot',
+      'need a crm',
+    ]);
+  });
+});
+
+describe('scan window', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+  it('looks back 7 days on the first scan', () => {
+    expect(scanWindowStart(null, now).toISOString()).toBe('2026-12-09T12:00:00.000Z');
+  });
+  it('overlaps the previous scan by 2 hours', () => {
+    expect(scanWindowStart('2026-12-16T06:00:00Z', now).toISOString()).toBe('2026-12-16T04:00:00.000Z');
+  });
+  it('never looks back more than 7 days', () => {
+    expect(scanWindowStart('2026-11-01T00:00:00Z', now).toISOString()).toBe('2026-12-09T12:00:00.000Z');
+  });
+});
+
+describe('plans', () => {
+  const now = new Date('2026-12-16T00:00:00Z');
+  it('computes the effective plan from subscription status', () => {
+    expect(effectivePlan({ plan: 'pro', plan_status: 'active', plan_ends_at: null }, now)).toBe('pro');
+    expect(effectivePlan({ plan: 'pro', plan_status: 'past_due', plan_ends_at: null }, now)).toBe('pro');
+    expect(effectivePlan({ plan: 'agency', plan_status: 'cancelled', plan_ends_at: '2026-12-20T00:00:00Z' }, now)).toBe('agency');
+    expect(effectivePlan({ plan: 'agency', plan_status: 'cancelled', plan_ends_at: '2026-12-01T00:00:00Z' }, now)).toBe('free');
+    expect(effectivePlan({ plan: 'pro', plan_status: 'expired', plan_ends_at: null }, now)).toBe('free');
+    expect(effectivePlan({ plan: 'pro', plan_status: 'unpaid', plan_ends_at: null }, now)).toBe('free');
+  });
+  it('keeps LinkedIn and alerts off the free plan', () => {
+    expect(planLimits('free').platforms).not.toContain('linkedin');
+    expect(planLimits('free').alerts).toBe(false);
+    expect(planLimits('pro').platforms).toContain('linkedin');
+    expect(planLimits(undefined).name).toBe('Free');
+  });
+  it('describes intervals', () => {
+    expect(describeInterval(60)).toBe('hourly');
+    expect(describeInterval(360)).toBe('every 6 hours');
+    expect(describeInterval(1440)).toBe('daily');
+  });
+});
+
+describe('Lemon Squeezy', () => {
+  it('verifies webhook signatures', () => {
+    const body = '{"meta":{}}';
+    const sig = createHmac('sha256', 'shh').update(body).digest('hex');
+    expect(verifySignature(body, sig, 'shh')).toBe(true);
+    expect(verifySignature(body, sig, 'wrong')).toBe(false);
+    expect(verifySignature(body, null, 'shh')).toBe(false);
+    expect(verifySignature(body, 'short', 'shh')).toBe(false);
+  });
+  it('maps variants to plans and builds profile updates', () => {
+    vi.stubEnv('LEMONSQUEEZY_VARIANT_PRO', '111');
+    vi.stubEnv('LEMONSQUEEZY_VARIANT_AGENCY', '222');
+    expect(planForVariant(111)).toBe('pro');
+    expect(planForVariant('222')).toBe('agency');
+    expect(planForVariant(999)).toBeNull();
+    const update = profileUpdateFromWebhook({
+      meta: { event_name: 'subscription_cancelled', custom_data: { user_id: 'u1' } },
+      data: {
+        id: '555',
+        type: 'subscriptions',
+        attributes: { status: 'cancelled', variant_id: 222, customer_id: 9, ends_at: '2027-01-15T00:00:00Z', urls: { customer_portal: 'https://portal' } },
+      },
+    });
+    expect(update).toMatchObject({ plan: 'agency', plan_status: 'cancelled', plan_ends_at: '2027-01-15T00:00:00Z', ls_subscription_id: '555', ls_portal_url: 'https://portal' });
+  });
+  it('downgrades when the variant is unknown', () => {
+    vi.stubEnv('LEMONSQUEEZY_VARIANT_PRO', '111');
+    const update = profileUpdateFromWebhook({ meta: { event_name: 'subscription_updated' }, data: { id: '1', type: 'subscriptions', attributes: { status: 'active', variant_id: 42 } } });
+    expect(update.plan).toBe('free');
+  });
+});
+
+describe('website fetching safety', () => {
+  it('normalises URLs and rejects odd schemes', () => {
+    expect(normalizeUrl('acme.com').toString()).toBe('https://acme.com/');
+    expect(() => normalizeUrl('ftp://acme.com')).toThrow();
+    expect(() => normalizeUrl('https://user:pw@acme.com')).toThrow();
+  });
+  it('blocks private and loopback addresses', async () => {
+    for (const host of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '172.20.0.1', '::1', 'localhost', 'db.internal']) {
+      await expect(assertPublicHost(host)).rejects.toThrow();
+    }
+    await expect(assertPublicHost('93.184.216.34')).resolves.toBeUndefined();
+  });
+  it('extracts readable text', () => {
+    const text = extractText('<html><head><title>Acme</title><meta name="description" content="Invoices for agencies"><script>evil()</script></head><body><h1>Get paid</h1><p>Fast &amp; simple</p></body></html>');
+    expect(text).toContain('Acme');
+    expect(text).toContain('Invoices for agencies');
+    expect(text).toContain('Fast & simple');
+    expect(text).not.toContain('evil');
+  });
+});
+
+describe('notifications', () => {
+  const sig = { id: '1', platform: 'reddit' as const, title: 'Need a CRM', content: 'body', url: 'https://r', score: 91, score_reason: 'Asking for a tool', author_handle: 'u1' };
+  it('builds Slack and Discord payloads', () => {
+    const msg = buildChatAlert('Acme', [sig], 'https://app');
+    expect(msg.slack.text).toContain('1 new high-intent signal');
+    expect(msg.slack.text).toContain('*91*');
+    expect(msg.discord.content).toContain('**91**');
+  });
+  it('escapes HTML in digest emails', () => {
+    const { html, subject } = buildDigestEmail('Acme', [{ ...sig, title: '<script>x</script>' }], 'https://app');
+    expect(subject).toBe('1 new lead for Acme');
+    expect(html).not.toContain('<script>x');
+    expect(html).toContain('&lt;script&gt;');
+  });
+});
+
+describe('utils', () => {
+  it('maps with bounded concurrency in order', async () => {
+    let active = 0;
+    let peak = 0;
+    const out = await mapWithConcurrency([1, 2, 3, 4, 5], 2, async (n) => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      return n * 2;
+    });
+    expect(out).toEqual([2, 4, 6, 8, 10]);
+    expect(peak).toBe(2);
+  });
+  it('chunks, truncates and formats relative time', () => {
+    expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+    expect(truncate('abcdef', 4)).toBe('abc…');
+    const now = new Date('2026-12-16T12:00:00Z');
+    expect(timeAgo('2026-12-16T11:59:30Z', now)).toBe('just now');
+    expect(timeAgo('2026-12-16T09:00:00Z', now)).toBe('3h');
+    expect(timeAgo('2026-12-10T12:00:00Z', now)).toBe('6d');
+  });
+});

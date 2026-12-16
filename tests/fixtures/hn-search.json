@@ -1,0 +1,94 @@
+{
+ "hits": [
+  {
+   "objectID": "50913984",
+   "title": null,
+   "story_title": "AI was cheap until we couldn't work without it",
+   "story_text": null,
+   "comment_text": "You can&#x27;t compete on volume or velocity, perhaps.  But not everyone is looking for those things. I know there are a lot of people here who adore LLMs and what they&#x27;ve done to software development - but there&#x27;s an every growing number of people willing to pay a premium for something explicitly human now.<p>I&#x27;m not saying all LLM code is slop, and I&#x27;m not saying it&#x27;s useless - but I am saying it encourages habits that produce results that a lot of people don&#x27;t care for.<p>I can&#x27;t compete with Taco Bell on speed or price, but I can make a better taco.  Someone is going to want my tacos.",
+   "url": null,
+   "author": "hexapus",
+   "created_at": "2026-12-16T02:24:13Z",
+   "created_at_i": 1797387853,
+   "points": null,
+   "num_comments": null,
+   "_tags": [
+    "comment",
+    "author_hexapus",
+    "story_50911359"
+   ]
+  },
+  {
+   "objectID": "50913965",
+   "title": null,
+   "story_title": "Ask HN: Who is hiring? (December 2026)",
+   "story_text": null,
+   "comment_text": "Hi George, the work at Artificial Analysis resonates with the work I am currently working on i.e. AI evals. I am currently working on the reproducibility angle of the LLMs. I find this work really interesting and how evals are really important for the end users as well to confer how well the AI products they have built would work in any mission-critical ideas. I am really interested in the Full Stack Engineer role at Artificial Analysis as I have the relevant experience required for this role i.e. working with analytics library, understanding end users pain points and many more over my experience at Deloitte and Amazon. Worth a look?? <a href=\"https:&#x2F;&#x2F;shubhsanghvi.vercel.app\" rel=\"nofollow\">https:&#x2F;&#x2F;shubhsanghvi.vercel.app</a>",
+   "url": null,
+   "author": "shubhsanghvi242",
+   "created_at": "2026-12-16T02:21:45Z",
+   "created_at_i": 1797387705,
+   "points": null,
+   "num_comments": null,
+   "_tags": [
+    "comment",
+    "author_shubhsanghvi242",
+    "story_50716606"
+   ]
+  },
+  {
+   "objectID": "50913911",
+   "title": null,
+   "story_title": "An Open Letter and Public Petition to the United States Congress",
+   "story_text": null,
+   "comment_text": "There&#x27;s a false assumption embedded in this that this is a feasible posture in even the medium term, that it has a chance of working. The underlying assumption is basically that the capital requirements to train models of this size is such that it&#x27;s limited to a handful of companies&#x2F;labs in the respective countries, and the governments can impose themselves on them - I have my own doubts about that given the substantial security interests both countries have in being ahead, but the premise itself is flawed.<p>Substantial evidence from research over the past few years shows there&#x27;s <i>unimaginable</i> amounts of low hanging fruit on optimizing every step of LLM training, hosting, and development on current hardware. That coupled with chip advancements marching on means that in the same way an apple watch has more computation power than a supercomputer from the 70s, within a timeline faster than legislation tends to move and adapt, your average middle class teenager is going to be capable of running models of equal or greater power. This is exactly where the nuclear-arms analogy falls apart (and one has to intentionally ignore how many states have managed to acquire nukes despite international efforts there for it to hold any water). You don&#x27;t need a uranium mine, top scientists, and large infrastructure for refinement - you need linear algebra, an internet connection, and computers.<p>The cat&#x27;s out of the bag. We can fight a legal war on it and lose, just like with piracy, guns, or any other technology that is widely distributed, relatively low cost, capable of being manufactured by small groups&#x2F;individuals, and powerful. Or we can invest in using it to harden our systems.<p>Security through obscurity is not tenable. We will be paying off several decades of tech debt uncovered by these models over the coming years. Our software and infrastructure will come out the other side stronger for it, and yes - we will see chaos in the interim. The answer to a bad guy with an LLM is almost certainly a good guy with an LLM that doesn&#x27;t refuse to play defense, just like hugging face had to use open weight models to respond to openAI attacking them.",
+   "url": null,
+   "author": "simplyluke",
+   "created_at": "2026-12-16T02:14:19Z",
+   "created_at_i": 1797387259,
+   "points": null,
+   "num_comments": null,
+   "_tags": [
+    "comment",
+    "author_simplyluke",
+    "story_50913048"
+   ]
+  },
+  {
+   "objectID": "50913893",
+   "title": null,
+   "story_title": "DeepSeek-v4.1-Flash-1214",
+   "story_text": null,
+   "comment_text": "&gt; &quot;Open weight ai defends&quot;... Christ, sorry, but this is so proposterous what you said.<p>You are talking on something you dont know. Hugging Face hack was defended by open weight Chinese models while the proprietary models refused to do anything even as they were being attacked.<p>&gt; Proprietary models will tell you to fuck off if you tell them (or they infer it) to hack something, spread propaganda, probe a server&#x27;s endpoint to find vulnerabilities...<p>They are refusing people doing normal sh*t now. And it&#x27;s so bad that it became a trend on x. Really, you dont know what you are talking about.<p>&gt; the naughty gatekeeping<p>It&#x27;s not &#x27;naughty&#x27;. It&#x27;s a literal attempt to take over everything. They are even talking about how they can and will replace entire companies and don&#x27;t leave any person working in them now. Some head honchos started suggesting that all companies should be combined into one under the agents.",
+   "url": null,
+   "author": "zrn900",
+   "created_at": "2026-12-16T02:12:17Z",
+   "created_at_i": 1797387137,
+   "points": null,
+   "num_comments": null,
+   "_tags": [
+    "comment",
+    "author_zrn900",
+    "story_50889013"
+   ]
+  },
+  {
+   "objectID": "50913807",
+   "title": null,
+   "story_title": "AI was cheap until we couldn't work without it",
+   "story_text": null,
+   "comment_text": "This is only a reasonable comparison if you completely ignore the economics of both business models.<p>Extremely cheap streaming is possible, just as long as your cost of content is minimal: There&#x27;s a ton of near-free services out there that just never show you anything modern. Or Youtube, which pays extremely little to creators for said content. But Netflix, HBO, Disney+ and the like live and die by their new content, which costs either a lot of money to license or to produce outright. Stop making new series, and you can&#x27;t charge a premium.<p>What happened when the services were cheap is that they were happy outright losing money every month to get consumers: Yes, they were operating at a loss, or had managed to obtain very one sided contracts with licensed content. Once you get into the analytics of cost per minute watched, or any attribution of how much it&#x27;s making you in subscriptions, so much that was produced in the golden era of streaming didn&#x27;t make any sense. Go look at Marvel&#x27;s straight to tv series, like She-Hulk or Secret Wars. The costs per minute were immense, so they needed viewership they never got to have a prayer of being produced for a long while. Netflix had similar series, like Shadow and Bone, where the budget just never paid for itself. So all those companies raised prices and degraded expenses to actually be sustainable with some reasonable profits.<p>And even then, look at the expense to maintain exclusives. Netflix just paid 3.5 billion dollars to air the next two FIFA world cups in the US alone! The majority of the price hikes go straight to licensees and content creators.<p>With LLMs, I&#x27;d expect significant slowdowns on how much training is done, as 3 way races for basically the same audience are going to end up knocking someone out, and at some point the investment will have to drop a bit. But it&#x27;s precisely because it doesn&#x27;t matter whether you are using Astra, Neon, Opus, A Chinese model or an open model that it&#x27;s hard to ask for a premium. I&#x27;ve migrated main workhorse models for programming twice in the last month, and I expect to change a third time when Anthropic eventually releases a more price competitive Opus version in the next few weeks. There&#x27;s nothing unique, no special costs that one pays and the other doesn&#x27;t, so final prices will have to compete with each other directly. Not something that happens with streaming services, as people tend to care what they are watching. If it was just a matter of minutes, everyone would just be on the cheapest.",
+   "url": null,
+   "author": "hibikir",
+   "created_at": "2026-12-16T02:01:05Z",
+   "created_at_i": 1797386465,
+   "points": null,
+   "num_comments": null,
+   "_tags": [
+    "comment",
+    "author_hibikir",
+    "story_50911359"
+   ]
+  }
+ ]
+}
