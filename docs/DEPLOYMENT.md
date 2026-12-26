@@ -20,8 +20,8 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
 
 3. Under **Authentication → URL configuration**:
    - set **Site URL** to `https://your-domain.com`;
-   - add `https://your-domain.com/auth/callback` to the redirect URLs.
-4. Under **Authentication → Emails**, set up a custom SMTP provider (Resend works). The built-in sender is rate-limited and is only meant for testing.
+   - add `https://your-domain.com/**` to the redirect URLs (the callback carries a `?next=` path).
+4. Under **Authentication → Emails**, set up a custom SMTP provider (Resend works). Until you do, Supabase only sends sign-up and password emails to members of your Supabase organization, and only a few per hour, so nobody else can sign up.
 5. Optional: enable **Google** under Auth providers and set `NEXT_PUBLIC_AUTH_GOOGLE=1`.
 6. Copy these values from **Project settings → API keys**:
    - the project URL;
@@ -35,7 +35,8 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
    - Set `SIGNALREACH_DEMO_MODE=0` in production.
    - Generate `CRON_SECRET` with `openssl rand -hex 32`.
    - Set `NEXT_PUBLIC_SITE_URL` to your production URL.
-3. Deploy. Scheduling works on every Vercel plan, including Hobby (which only allows daily cron jobs):
+3. Keep functions next to the database. `vercel.json` pins them to `dub1` (Dublin) because the Supabase project is in `eu-west-1`. If your project is in another region, change this to the [nearest Vercel region](https://vercel.com/docs/regions).
+4. Deploy. Scheduling works on every Vercel plan, including Hobby (which only allows daily cron jobs):
 
    | What | Where | Schedule | Purpose |
    |---|---|---|---|
