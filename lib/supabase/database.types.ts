@@ -278,12 +278,6 @@ isOneToOne: false
 "effective_plan":
 { Args: { "p": Omit<Database["public"]['Tables']["profiles"]['Row'], Database["public"]['Tables']["profiles"]['ComputedFields']> }; Returns: Database["public"]['Enums']["plan_tier"]
                            },
-"is_workspace_admin":
-{ Args: { "ws": string }; Returns: boolean
-                           },
-"is_workspace_member":
-{ Args: { "ws": string }; Returns: boolean
-                           },
 "workspace_daily_stats":
 { Args: { "p_days"?: number,"p_workspace": string }; Returns: {
               "day": string,"high_intent": number,"platform": Database["public"]['Enums']["platform"],"total": number
