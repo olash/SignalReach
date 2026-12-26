@@ -36,3 +36,10 @@ test('signup rejects short passwords', async ({ page }) => {
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.locator('form [role="alert"]')).toContainText('at least 8 characters');
 });
+
+test('addresses from the old app still lead somewhere useful', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login\?next=%2Fapp$/);
+  await page.goto('/welcome');
+  await expect(page).toHaveURL(/\/signup$/);
+});
