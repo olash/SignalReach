@@ -23,16 +23,33 @@ const ITEMS = [
 
 export function Faq() {
   return (
-    <div id="faq" className="scroll-mt-20">
-      <h2 className="text-center text-2xl font-semibold tracking-tight">Questions</h2>
-      <div className="mt-8 divide-y divide-line rounded-2xl border border-line bg-panel">
+    <div id="faq" className="grid scroll-mt-24 gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+      <div>
+        <h2 className="font-display text-display-md font-extrabold text-balance">Questions, answered</h2>
+        <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">
+          Something else on your mind? Write to{' '}
+          <a href="mailto:hello@signalreach.app" className="font-semibold text-ink underline decoration-lemon decoration-[3px] underline-offset-4">
+            hello@signalreach.app
+          </a>
+          .
+        </p>
+      </div>
+      <div className="space-y-2">
         {ITEMS.map((item) => (
-          <details key={item.q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[14px] font-medium">
+          <details
+            key={item.q}
+            className="group rounded-2xl bg-panel px-5 py-4 shadow-card ring-1 ring-ink/[0.05] open:ring-ink/15 [&_summary::-webkit-details-marker]:hidden"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-bold">
               {item.q}
-              <span className="text-faint transition-transform group-open:rotate-45">+</span>
+              <span
+                aria-hidden
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-lg leading-none transition-transform group-open:rotate-45 group-open:bg-lemon"
+              >
+                +
+              </span>
             </summary>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted">{item.a}</p>
+            <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-muted">{item.a}</p>
           </details>
         ))}
       </div>

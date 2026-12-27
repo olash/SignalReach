@@ -1,6 +1,6 @@
 'use client';
 import { useState, type KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
+import { X } from '@phosphor-icons/react/ssr';
 import { cn } from '@/lib/utils';
 
 export function TagInput({
@@ -46,7 +46,7 @@ export function TagInput({
   return (
     <div
       className={cn(
-        'flex min-h-[40px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-panel px-2 py-1.5 shadow-xs focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20',
+        'flex min-h-[44px] flex-wrap items-center gap-1.5 rounded-xl border border-ink/[0.12] bg-panel px-2 py-1.5 transition-[border-color,box-shadow] hover:border-ink/25 focus-within:border-ink focus-within:ring-4 focus-within:ring-lemon/70',
         disabled && 'opacity-60',
       )}
     >
@@ -54,13 +54,13 @@ export function TagInput({
         <span
           key={tag}
           className={cn(
-            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[13px]',
-            tone === 'danger' ? 'border-danger/20 bg-danger-soft text-danger' : 'border-line bg-subtle text-ink',
+            'inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-[13px] font-semibold',
+            tone === 'danger' ? 'bg-ink/[0.06] text-muted line-through decoration-ink/30' : 'bg-lemon text-ink',
           )}
         >
           {tag}
-          <button type="button" disabled={disabled} onClick={() => onChange(value.filter((t) => t !== tag))} className="rounded text-faint hover:text-ink" aria-label={`Remove ${tag}`}>
-            <X className="h-3 w-3" />
+          <button type="button" disabled={disabled} onClick={() => onChange(value.filter((t) => t !== tag))} className="rounded-full p-0.5 text-ink/60 no-underline hover:bg-ink/10 hover:text-ink" aria-label={`Remove ${tag}`}>
+            <X className="h-3 w-3" weight="bold" />
           </button>
         </span>
       ))}

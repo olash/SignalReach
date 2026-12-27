@@ -47,8 +47,8 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
   if (confirmSent) {
     return (
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Confirm your email</h1>
-        <p className="mt-2 text-sm text-muted">
+        <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Confirm your email</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">
           We sent a confirmation link to <span className="font-medium text-ink">{email}</span>. Click it to finish setting up your workspace.
         </p>
       </div>
@@ -57,8 +57,8 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Start finding warm leads</h1>
-      <p className="mt-1.5 text-sm text-muted">
+      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Start finding <mark className="hl bg-transparent text-inherit">warm leads</mark></h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-muted">
         {plan ? `Create your account, set up a workspace, then upgrade to ${plan === 'pro' ? 'Pro' : 'Agency'}.` : 'Free plan. No card needed.'}
       </p>
       <div className="mt-8">
@@ -74,7 +74,7 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
             <Input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           {error && (
-            <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger">
+            <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger">
               {error}
             </p>
           )}
@@ -85,7 +85,7 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
       </div>
       <p className="mt-8 text-center text-[13px] text-muted">
         Already have an account?{' '}
-        <Link href="/login" className="font-medium text-ink hover:underline">
+        <Link href="/login" className="font-semibold text-ink underline decoration-lemon decoration-[3px] underline-offset-4 hover:decoration-ink">
           Sign in
         </Link>
       </p>

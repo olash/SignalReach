@@ -25,19 +25,19 @@ export default function ForgotPasswordPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Reset your password</h1>
       {sent ? (
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">
           If an account exists for <span className="font-medium text-ink">{email}</span>, a reset link is on its way.
         </p>
       ) : (
         <>
-          <p className="mt-1.5 text-sm text-muted">We&apos;ll email you a link to choose a new one.</p>
+          <p className="mt-2 text-[15px] leading-relaxed text-muted">We&apos;ll email you a link to choose a new one.</p>
           <form onSubmit={onSubmit} className="mt-8 space-y-4">
             <Field label="Email" htmlFor="email">
               <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
-            {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
+            {error && <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger">{error}</p>}
             <Button type="submit" size="lg" className="w-full" loading={loading}>
               Send reset link
             </Button>
@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
         </>
       )}
       <p className="mt-8 text-center text-[13px] text-muted">
-        <Link href="/login" className="font-medium text-ink hover:underline">
+        <Link href="/login" className="font-semibold text-ink underline decoration-lemon decoration-[3px] underline-offset-4 hover:decoration-ink">
           Back to sign in
         </Link>
       </p>

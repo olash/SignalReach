@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { LogOut, Trash2 } from 'lucide-react';
+import { SignOut, Trash } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,7 @@ export function AccountScreen({ name: initialName, email, hasPassword }: { name:
   return (
     <div>
       <PageHeader title="Account" />
-      <div className="mx-auto max-w-2xl space-y-5 px-5 py-6 sm:px-6">
+      <div className="mx-auto max-w-2xl space-y-4 px-4 pb-10 sm:px-8">
         <Card>
           <CardHeader title="Profile" />
           <CardBody className="space-y-4">
@@ -81,16 +81,16 @@ export function AccountScreen({ name: initialName, email, hasPassword }: { name:
           <CardHeader title="Session" />
           <CardFooter className="justify-start bg-transparent">
             <Button variant="secondary" size="sm" onClick={() => void signOut()}>
-              <LogOut className="h-3.5 w-3.5" /> Sign out
+              <SignOut className="h-4 w-4" weight="bold" /> Sign out
             </Button>
           </CardFooter>
         </Card>
 
-        <Card className="border-danger/30">
+        <Card className="border-danger/25">
           <CardHeader title="Delete account" description="Deletes your account and every workspace you own. Cancel any paid plan first. This can't be undone." />
-          <CardFooter className="bg-danger-soft/40">
+          <CardFooter className="bg-danger-soft/50">
             <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
-              <Trash2 className="h-3.5 w-3.5" /> Delete account
+              <Trash className="h-4 w-4" weight="bold" /> Delete account
             </Button>
           </CardFooter>
         </Card>

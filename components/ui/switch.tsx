@@ -23,11 +23,16 @@ export function Switch({
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-ink' : 'bg-line-strong',
+        'relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        checked ? 'bg-ink' : 'bg-ink/15',
       )}
     >
-      <S.Thumb className="block h-4 w-4 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+      <S.Thumb
+        className={cn(
+          'block h-[18px] w-[18px] translate-x-[3px] rounded-full shadow-sm transition-[transform,background-color] data-[state=checked]:translate-x-[19px]',
+          checked ? 'bg-lemon' : 'bg-white',
+        )}
+      />
     </S.Root>
   );
 }

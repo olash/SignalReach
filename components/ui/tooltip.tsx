@@ -9,7 +9,7 @@ export function Tooltip({ content, children, side = 'top' }: { content: ReactNod
     <T.Root delayDuration={250}>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
-        <T.Content side={side} sideOffset={6} className="z-50 max-w-xs rounded-md bg-ink px-2 py-1 text-xs text-white shadow-pop animate-fade-in">
+        <T.Content side={side} sideOffset={6} className="z-50 max-w-xs rounded-lg bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-pop animate-fade-in">
           {content}
         </T.Content>
       </T.Portal>

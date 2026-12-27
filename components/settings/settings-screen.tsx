@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { Lock, Send, Trash2, UserPlus, X } from 'lucide-react';
+import { Lock, PaperPlaneTilt, Trash, UserPlus, X } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
 import { TagInput } from '@/components/tag-input';
@@ -71,8 +71,8 @@ export function SettingsScreen({
   return (
     <div>
       <PageHeader title="Settings" description={`${ws.name} workspace`} />
-      <div className="mx-auto max-w-3xl space-y-5 px-5 py-6 sm:px-6">
-        {!isAdmin && <p className="rounded-lg bg-subtle px-4 py-3 text-[13px] text-muted">Only workspace admins can change these settings.</p>}
+      <div className="mx-auto max-w-3xl space-y-4 px-4 pb-10 sm:px-8">
+        {!isAdmin && <p className="rounded-2xl bg-lemon-soft px-4 py-3 text-[13px] font-medium text-ink">Only workspace admins can change these settings.</p>}
 
         <Card>
           <CardHeader title="Offer profile" description="The AI uses this to score posts and write replies. Be specific." />
@@ -87,7 +87,7 @@ export function SettingsScreen({
                   value={profile.persona}
                   onChange={(e) => setProfile({ ...profile, persona: e.target.value as Persona })}
                   disabled={!isAdmin}
-                  className="h-9 w-full rounded-lg border border-line bg-panel px-3 text-sm shadow-xs focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  className="h-11 w-full rounded-xl border border-ink/[0.12] bg-panel px-3.5 text-sm hover:border-ink/25 focus:border-ink focus:outline-none focus:ring-4 focus:ring-lemon/70"
                 >
                   <option value="freelancer">Freelancer or consultant</option>
                   <option value="agency">Agency</option>
@@ -141,7 +141,7 @@ export function SettingsScreen({
           <CardHeader title="Reply style" description="Defaults for AI drafts. You can change tone per reply." />
           <CardBody className="space-y-4">
             <div>
-              <p className="mb-1.5 text-[13px] font-medium">Default tone</p>
+              <p className="mb-2 text-[13px] font-bold">Default tone</p>
               <Segmented value={tone} onChange={setTone} options={TONES.map((t) => ({ value: t, label: TONE_LABELS[t].label }))} />
               <p className="mt-1.5 text-xs text-muted">{TONE_LABELS[tone].description}</p>
             </div>
@@ -162,7 +162,7 @@ export function SettingsScreen({
           <CardHeader
             title="Notifications"
             description="Get hot leads the moment they're found."
-            action={!limits.alerts ? <Badge tone="accent">Pro</Badge> : undefined}
+            action={!limits.alerts ? <Badge tone="lemon">Pro</Badge> : undefined}
           />
           <CardBody className="space-y-5">
             <Field
@@ -173,30 +173,30 @@ export function SettingsScreen({
                   'Create an incoming webhook in Slack (or a channel webhook in Discord) and paste it here.'
                 ) : (
                   <>
-                    Instant alerts are on Pro and Agency. <Link href="/app/billing" className="font-medium text-accent hover:underline">Upgrade</Link>
+                    Instant alerts are on Pro and Agency. <Link href="/app/billing" className="font-semibold text-ink underline decoration-lemon decoration-2 underline-offset-2">Upgrade</Link>
                   </>
                 )
               }
             >
               <div className="relative">
                 <Input id="webhook" value={webhook} onChange={(e) => setWebhook(e.target.value)} disabled={!isAdmin || !limits.alerts} placeholder="https://hooks.slack.com/services/…" />
-                {!limits.alerts && <Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />}
+                {!limits.alerts && <Lock className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" weight="bold" />}
               </div>
             </Field>
             {limits.alerts && (
               <div>
                 <div className="flex items-center justify-between">
-                  <label htmlFor="alert-min" className="text-[13px] font-medium">
+                  <label htmlFor="alert-min" className="text-[13px] font-bold">
                     Alert when score is at least
                   </label>
-                  <span className="text-[13px] font-semibold tabular-nums">{alertMin}</span>
+                  <span className="rounded-full bg-lemon px-2 py-0.5 text-[13px] font-bold tabular-nums">{alertMin}+</span>
                 </div>
                 <input id="alert-min" type="range" min={50} max={95} step={5} value={alertMin} onChange={(e) => setAlertMin(Number(e.target.value))} disabled={!isAdmin} className="mt-3 w-full accent-[rgb(var(--ink))]" />
               </div>
             )}
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-line px-4 py-3">
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-canvas px-4 py-3.5 ring-1 ring-inset ring-ink/[0.06]">
               <div>
-                <p className="text-[13px] font-medium">Daily email digest</p>
+                <p className="text-[13px] font-bold">Daily email digest</p>
                 <p className="text-xs text-muted">A morning summary of new signals above your inbox threshold, sent to every member.</p>
               </div>
               <Switch label="Daily email digest" checked={digest} onCheckedChange={setDigest} disabled={!isAdmin} />
@@ -217,7 +217,7 @@ export function SettingsScreen({
                   else toast.success('Test alert sent');
                 }}
               >
-                <Send className="h-3.5 w-3.5" /> Send test
+                <PaperPlaneTilt className="h-4 w-4" weight="bold" /> Send test
               </Button>
               <Button
                 size="sm"
@@ -234,19 +234,19 @@ export function SettingsScreen({
           <CardHeader
             title="Team"
             description={limits.seats > 1 ? `${seatsUsed} of ${limits.seats} seats used.` : 'Invite teammates and clients on the Agency plan.'}
-            action={limits.seats <= 1 ? <Badge tone="accent">Agency</Badge> : undefined}
+            action={limits.seats <= 1 ? <Badge tone="lemon">Agency</Badge> : undefined}
           />
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-ink/[0.06]">
             {members.map((m) => (
-              <li key={m.userId} className="flex items-center gap-3 px-5 py-3">
+              <li key={m.userId} className="flex items-center gap-3 px-5 py-3 sm:px-6">
                 <Avatar name={m.name ?? m.email} src={m.avatar} size={28} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium">
+                  <p className="truncate text-[13px] font-bold">
                     {m.name ?? m.email} {m.userId === userId && <span className="font-normal text-muted">(you)</span>}
                   </p>
                   <p className="truncate text-xs text-muted">{m.email}</p>
                 </div>
-                <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'} className="capitalize">
+                <Badge tone={m.role === 'owner' ? 'lilac' : 'neutral'} className="capitalize">
                   {m.role}
                 </Badge>
                 {isAdmin && m.role !== 'owner' && m.userId !== userId && (
@@ -260,16 +260,16 @@ export function SettingsScreen({
                       else router.refresh();
                     }}
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-4 w-4" weight="bold" />
                   </Button>
                 )}
               </li>
             ))}
             {invites.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 px-5 py-3">
+              <li key={i.id} className="flex items-center gap-3 px-5 py-3 sm:px-6">
                 <Avatar name={i.email} size={28} className="opacity-50" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium">{i.email}</p>
+                  <p className="truncate text-[13px] font-bold">{i.email}</p>
                   <p className="text-xs text-muted">Invitation pending</p>
                 </div>
                 <Button
@@ -303,7 +303,7 @@ export function SettingsScreen({
               >
                 <Input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="teammate@company.com" aria-label="Invite by email" disabled={limits.seats <= 1} />
                 <Button type="submit" size="md" variant="secondary" loading={pending} disabled={!inviteEmail.trim() || limits.seats <= 1}>
-                  <UserPlus className="h-4 w-4" /> Invite
+                  <UserPlus className="h-4 w-4" weight="bold" /> Invite
                 </Button>
               </form>
             </CardFooter>
@@ -311,11 +311,11 @@ export function SettingsScreen({
         </Card>
 
         {isOwner && (
-          <Card className="border-danger/30">
+          <Card className="border-danger/25">
             <CardHeader title="Delete workspace" description="Permanently deletes this workspace, its keywords, signals and drafts. This can't be undone." />
-            <CardFooter className="bg-danger-soft/40">
+            <CardFooter className="bg-danger-soft/50">
               <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
-                <Trash2 className="h-3.5 w-3.5" /> Delete workspace
+                <Trash className="h-4 w-4" weight="bold" /> Delete workspace
               </Button>
             </CardFooter>
           </Card>

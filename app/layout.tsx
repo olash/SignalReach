@@ -1,26 +1,55 @@
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
 import { GeistMono } from 'geist/font/mono';
-import { GeistSans } from 'geist/font/sans';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
+const display = localFont({
+  src: './fonts/bricolage-grotesque.woff2',
+  variable: '--font-display',
+  weight: '200 800',
+  display: 'swap',
+});
+
+const sans = localFont({
+  src: [
+    { path: './fonts/figtree.woff2', weight: '300 900', style: 'normal' },
+    { path: './fonts/figtree-italic.woff2', weight: '300 900', style: 'italic' },
+  ],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const marker = localFont({
+  src: './fonts/caveat-brush.woff2',
+  variable: '--font-marker',
+  weight: '400',
+  display: 'swap',
+  preload: false,
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
-  title: { default: 'SignalReach: find buyers already asking for you', template: '%s · SignalReach' },
+  title: { default: 'SignalReach: find people already asking for what you sell', template: '%s · SignalReach' },
   description:
-    'SignalReach watches Reddit, X, LinkedIn, Hacker News and Bluesky for people asking for what you sell, scores their intent with AI and drafts a reply that sounds like you.',
+    'SignalReach reads Reddit, X, LinkedIn, Hacker News and Bluesky for people asking for what you sell, highlights the line that matters and helps you reply while it is still warm.',
   openGraph: { type: 'website', siteName: 'SignalReach' },
 };
 
-export const viewport: Viewport = { themeColor: '#fafaf9' };
+export const viewport: Viewport = { themeColor: '#F4F4F0' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" className={`${display.variable} ${sans.variable} ${marker.variable} ${GeistMono.variable}`}>
       <body className="min-h-screen font-sans">
         <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
-        <Toaster position="bottom-right" toastOptions={{ className: 'font-sans text-[13px]' }} />
+        <Toaster
+          position="bottom-right"
+          toastOptions={{
+            className: 'font-sans text-[13px] !rounded-2xl !border-ink/10 !shadow-pop',
+          }}
+        />
       </body>
     </html>
   );

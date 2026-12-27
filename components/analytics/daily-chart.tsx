@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { compact } from './chart-card';
 
-export const SERIES_HIGH = 'rgb(var(--accent))';
-export const SERIES_OTHER = '#d4d2cd';
+/** Validated chart hue (deep lilac, 3:1+ on white). "Other" is a context gray. */
+export const SERIES_HIGH = '#6247E0';
+export const SERIES_OTHER = '#CBC9C1';
 
 interface Day {
   day: string;
@@ -34,7 +35,7 @@ function columnPath(x: number, y: number, w: number, h: number, r: number): stri
   return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`;
 }
 
-/** Stacked columns per day: high-intent (accent, bottom) and the rest (de-emphasis gray, top). */
+/** Stacked columns per day: high-intent (lilac, bottom) and the rest (de-emphasis gray, top). */
 export function DailyChart({ data }: { data: Day[] }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -76,7 +77,7 @@ export function DailyChart({ data }: { data: Day[] }) {
         onKeyDown={onKey}
         onBlur={() => setActive(null)}
         onPointerLeave={() => setActive(null)}
-        className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
       >
         <g transform="translate(0,4)">
           {ticks.map((t) => (
@@ -119,7 +120,7 @@ export function DailyChart({ data }: { data: Day[] }) {
       {a && active !== null && (
         <div
           role="status"
-          className="pointer-events-none absolute top-0 z-10 min-w-[150px] rounded-lg border border-line bg-panel px-3 py-2 text-xs shadow-pop"
+          className="pointer-events-none absolute top-0 z-10 min-w-[160px] rounded-xl bg-panel px-3 py-2.5 text-xs shadow-pop"
           style={{ left: Math.min(width - 160, Math.max(0, LEFT + band * active + band / 2 - 75)) }}
         >
           <p className="font-medium text-muted">{fmtDay(a.day, true)}</p>

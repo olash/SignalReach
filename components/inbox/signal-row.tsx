@@ -1,9 +1,18 @@
 'use client';
 import { memo } from 'react';
 import { PlatformIcon } from '@/components/platform-icon';
-import { INTENT_LABEL, ScoreBadge } from '@/components/score';
+import { IntentChip, ScoreBadge } from '@/components/score';
 import { cn, timeAgo } from '@/lib/utils';
+import { HighlightText } from './highlight-text';
 import type { InboxSignal } from './types';
+
+const STATUS_CHIP: Partial<Record<InboxSignal['status'], string>> = {
+  saved: 'Saved',
+  replied: 'Replied',
+  conversation: 'In conversation',
+  won: 'Won',
+  lost: 'Lost',
+};
 
 export const SignalRow = memo(function SignalRow({
   signal,
@@ -20,6 +29,7 @@ export const SignalRow = memo(function SignalRow({
 }) {
   const s = signal;
   const headline = (s.title || s.content).replace(/\s+/g, ' ');
+  const unread = s.status === 'new';
   return (
     <div
       role="option"
@@ -27,42 +37,88 @@ export const SignalRow = memo(function SignalRow({
       data-signal-id={s.id}
       onClick={() => onSelect(s.id)}
       className={cn(
-        'group relative flex cursor-pointer gap-3 border-b border-line px-4 py-3 transition-colors',
-        active ? 'bg-accent-soft/60' : 'hover:bg-subtle/70',
+        'group relative mx-2 my-1 flex cursor-pointer gap-3 rounded-2xl px-3.5 py-3 transition-[background-color,box-shadow]',
+        active ? 'bg-panel shadow-card ring-1 ring-ink/[0.14]' : 'hover:bg-panel/70',
       )}
     >
-      {active && <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" />}
-      <div className="relative mt-0.5 h-[18px] w-[18px] shrink-0">
-        <PlatformIcon platform={s.platform} size={18} className={cn('transition-opacity', checked ? 'opacity-0' : 'group-hover:opacity-0')} />
+      {active && <span aria-hidden className="absolute -left-2 top-3 bottom-3 w-1 rounded-r-full bg-ink" />}
+      <div className="relative mt-0.5 h-6 w-6 shrink-0">
+        <PlatformIcon platform={s.platform} size={24} className={cn('rounded-full transition-opacity', checked ? 'opacity-0' : 'group-hover:opacity-0')} />
         <input
           type="checkbox"
           aria-label="Select signal"
           checked={checked}
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => onCheck(s.id, e.target.checked)}
-          className={cn('absolute inset-0 h-[18px] w-[18px] cursor-pointer accent-[rgb(var(--accent))]', checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+          className={cn('absolute inset-0.5 h-5 w-5 cursor-pointer accent-[rgb(var(--ink))]', checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
         />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-start gap-2">
-          <p className={cn('line-clamp-2 flex-1 text-[13px] leading-snug', s.status === 'new' ? 'font-medium text-ink' : 'text-ink/80')}>{headline}</p>
-          <ScoreBadge score={s.score} className="mt-px" />
-        </div>
-        <p className="mt-1 flex items-center gap-1.5 truncate text-2xs text-muted">
-          <span className="truncate">{s.community ?? s.author_handle ?? s.platform}</span>
-          <span className="text-faint">·</span>
-          <span className="shrink-0">{timeAgo(s.posted_at ?? s.created_at)}</span>
-          {s.intent && s.intent !== 'other' && (
+        <div className="flex items-center gap-1.5 text-xs text-muted">
+          {unread && (
             <>
-              <span className="text-faint">·</span>
-              <span className="truncate">{INTENT_LABEL[s.intent]}</span>
+              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink" />
+              <span className="sr-only">Unread.</span>
             </>
           )}
-          {s.status !== 'new' && s.status !== 'archived' && (
-            <span className="ml-auto shrink-0 rounded bg-subtle px-1.5 py-px text-2xs font-medium capitalize text-muted">{s.status}</span>
-          )}
+          <span className={cn('truncate', unread ? 'font-bold text-ink' : 'font-semibold')}>{s.community ?? s.author_handle ?? s.platform}</span>
+          <span aria-hidden>·</span>
+          <span className="shrink-0">{timeAgo(s.posted_at ?? s.created_at)}</span>
+          <ScoreBadge score={s.score} className="ml-auto" />
+        </div>
+        <p className={cn('mt-1 line-clamp-2 text-[14px] leading-[1.5]', unread ? 'text-ink' : 'text-ink/75')}>
+          <HighlightText text={headline} terms={s.matched_keywords ?? []} intent={s.intent} max={2} />
         </p>
+        {(s.intent && s.intent !== 'other') || STATUS_CHIP[s.status] ? (
+          <div className="mt-2 flex items-center gap-1.5">
+            {s.intent && s.intent !== 'other' && <IntentChip intent={s.intent} size="xs" />}
+            {STATUS_CHIP[s.status] && (
+              <span className="rounded-full bg-ink/[0.06] px-1.5 py-px text-[10px] font-semibold text-muted">{STATUS_CHIP[s.status]}</span>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
+  );
+});
+
+/** Pinterest-style card for the board layout. */
+export const SignalCard = memo(function SignalCard({
+  signal,
+  active,
+  onSelect,
+}: {
+  signal: InboxSignal;
+  active: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const s = signal;
+  const body = (s.title ? `${s.title}. ${s.content}` : s.content).replace(/\s+/g, ' ');
+  return (
+    <button
+      type="button"
+      data-signal-id={s.id}
+      onClick={() => onSelect(s.id)}
+      className={cn(
+        'block w-full rounded-card bg-panel p-4 text-left shadow-card ring-1 transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-lift',
+        active ? 'ring-2 ring-ink' : 'ring-ink/[0.07]',
+      )}
+    >
+      <span className="flex items-center gap-2 text-xs text-muted">
+        <PlatformIcon platform={s.platform} size={20} className="rounded-full" />
+        <span className="truncate font-bold text-ink">{s.community ?? s.author_handle ?? s.platform}</span>
+        <span aria-hidden>·</span>
+        <span className="shrink-0">{timeAgo(s.posted_at ?? s.created_at)}</span>
+        <ScoreBadge score={s.score} className="ml-auto" />
+      </span>
+      <span className="mt-3 line-clamp-[9] block text-[14px] leading-[1.55] text-ink">
+        <HighlightText text={body} terms={s.matched_keywords ?? []} intent={s.intent} max={3} />
+      </span>
+      {s.score_reason && <span className="mt-3 block border-l-2 border-ink/15 pl-2.5 text-xs leading-relaxed text-muted">{s.score_reason}</span>}
+      <span className="mt-3 flex items-center gap-1.5">
+        {s.intent && s.intent !== 'other' && <IntentChip intent={s.intent} size="xs" />}
+        {STATUS_CHIP[s.status] && <span className="rounded-full bg-ink/[0.06] px-1.5 py-px text-[10px] font-semibold text-muted">{STATUS_CHIP[s.status]}</span>}
+      </span>
+    </button>
   );
 });

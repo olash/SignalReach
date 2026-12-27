@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { CheckCircle2, ExternalLink, Sparkles } from 'lucide-react';
+import { ArrowSquareOut, CheckCircle, Confetti } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
 import { PricingTable } from '@/components/pricing-table';
@@ -11,11 +11,11 @@ import { startCheckout } from '@/lib/actions/billing';
 import { PLANS, type PlanTier } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
-const STATUS_LABEL: Record<string, { label: string; tone: 'hot' | 'warm' | 'danger' | 'neutral' }> = {
-  active: { label: 'Active', tone: 'hot' },
-  on_trial: { label: 'Trial', tone: 'hot' },
-  past_due: { label: 'Payment due', tone: 'warm' },
-  cancelled: { label: 'Cancelled', tone: 'warm' },
+const STATUS_LABEL: Record<string, { label: string; tone: 'success' | 'peach' | 'danger' | 'neutral' }> = {
+  active: { label: 'Active', tone: 'success' },
+  on_trial: { label: 'Trial', tone: 'success' },
+  past_due: { label: 'Payment due', tone: 'peach' },
+  cancelled: { label: 'Cancelled', tone: 'peach' },
   paused: { label: 'Paused', tone: 'neutral' },
   unpaid: { label: 'Unpaid', tone: 'danger' },
   expired: { label: 'Expired', tone: 'neutral' },
@@ -65,19 +65,19 @@ export function BillingScreen({
   return (
     <div>
       <PageHeader title="Billing" description="Your plan, usage and invoices." />
-      <div className="mx-auto max-w-5xl space-y-6 px-5 py-6 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 pb-10 sm:px-8">
         {upgraded && (
-          <div className="flex items-start gap-3 rounded-xl border border-hot/25 bg-hot-soft/60 px-4 py-3 text-[13px]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 text-hot" />
+          <div className="flex items-start gap-3 rounded-2xl bg-mint px-4 py-3 text-[13px]">
+            <CheckCircle className="mt-0.5 h-4 w-4" weight="fill" />
             <p>
-              <span className="font-medium">Thanks for upgrading.</span> Your plan updates as soon as the payment is confirmed, usually within a few seconds. Refresh if it still shows the old plan.
+              <span className="font-bold">Thanks for upgrading.</span> Your plan updates as soon as the payment is confirmed, usually within a few seconds. Refresh if it still shows the old plan.
             </p>
           </div>
         )}
         {intent && plan === 'free' && !upgraded && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/25 bg-accent-soft/60 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-lemon px-4 py-3">
             <p className="flex items-center gap-2 text-[13px]">
-              <Sparkles className="h-4 w-4 text-accent" /> Your workspace is ready. Finish upgrading to {PLANS[intent].name} to unlock everything.
+              <Confetti className="h-4 w-4" weight="fill" /> Your workspace is ready. Finish upgrading to {PLANS[intent].name} to unlock everything.
             </p>
             <Button size="sm" variant="accent" onClick={() => checkout(intent)} loading={loading === intent} disabled={!billingConfigured}>
               Continue to checkout
@@ -85,12 +85,12 @@ export function BillingScreen({
           </div>
         )}
 
-        <div className="grid gap-5 md:grid-cols-[1fr_1.2fr]">
+        <div className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
           <Card>
             <CardHeader title="Current plan" />
             <CardBody>
               <div className="flex items-baseline gap-2">
-                <p className="text-2xl font-semibold tracking-tight">{PLANS[plan].name}</p>
+                <p className="font-display text-[34px] font-extrabold leading-none tracking-[-0.035em]">{PLANS[plan].name}</p>
                 {storedPlan !== 'free' && <Badge tone={st.tone}>{st.label}</Badge>}
               </div>
               <p className="mt-1 text-[13px] text-muted">
@@ -104,10 +104,10 @@ export function BillingScreen({
                       ? `$${PLANS[plan].priceMonthly}/month · renews ${fmtDate(renewsAt)}`
                       : `$${PLANS[plan].priceMonthly}/month`}
               </p>
-              {status === 'past_due' && <p className="mt-2 text-[13px] text-warm">Your last payment failed. Update your card to keep your plan.</p>}
+              {status === 'past_due' && <p className="mt-2 rounded-xl bg-peach-soft px-3 py-2 text-[13px] font-medium text-ink">Your last payment failed. Update your card to keep your plan.</p>}
               {portalUrl && (
                 <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm', 'mt-4')}>
-                  Manage subscription &amp; invoices <ExternalLink className="h-3.5 w-3.5" />
+                  Manage subscription &amp; invoices <ArrowSquareOut className="h-4 w-4" weight="bold" />
                 </a>
               )}
             </CardBody>
@@ -123,7 +123,7 @@ export function BillingScreen({
         </div>
 
         <div>
-          <h2 className="mb-4 text-sm font-semibold">Plans</h2>
+          <h2 className="mb-4 font-display text-[22px] font-extrabold tracking-[-0.025em]">Plans</h2>
           <PricingTable
             current={plan}
             renderCta={(tier) =>
@@ -142,12 +142,12 @@ export function BillingScreen({
                   </Button>
                 )
               ) : plan !== 'free' && portalUrl ? (
-                <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass(tier === 'pro' ? 'secondary' : 'primary', 'md', 'w-full')}>
+                <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass(tier === 'pro' ? 'lemon' : 'primary', 'md', 'w-full')}>
                   Switch in portal
                 </a>
               ) : (
                 <Button
-                  variant={tier === 'pro' ? 'primary' : 'secondary'}
+                  variant={tier === 'pro' ? 'lemon' : 'primary'}
                   className="w-full"
                   onClick={() => checkout(tier)}
                   loading={loading === tier}
@@ -159,7 +159,7 @@ export function BillingScreen({
               )
             }
           />
-          {!billingConfigured && <p className="mt-3 text-center text-xs text-faint">Billing isn&apos;t configured on this deployment yet (set the Lemon Squeezy environment variables).</p>}
+          {!billingConfigured && <p className="mt-3 text-center text-xs text-muted">Billing isn&apos;t configured on this deployment yet (set the Lemon Squeezy environment variables).</p>}
         </div>
       </div>
     </div>
@@ -171,13 +171,13 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
   return (
     <div>
       <div className="flex justify-between text-[13px]">
-        <span>{label}</span>
+        <span className="font-semibold">{label}</span>
         <span className="tabular-nums text-muted">
           {used.toLocaleString()} / {limit.toLocaleString()}
         </span>
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-accent-soft" role="progressbar" aria-label={label} aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit}>
-        <div className={cn('h-full rounded-full', pctUsed >= 90 ? 'bg-danger' : 'bg-accent')} style={{ width: `${pctUsed}%` }} />
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/[0.07]" role="progressbar" aria-label={label} aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit}>
+        <div className={cn('h-full rounded-full', pctUsed >= 90 ? 'bg-danger' : 'bg-ink')} style={{ width: `${pctUsed}%` }} />
       </div>
     </div>
   );

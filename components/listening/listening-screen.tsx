@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Loader2, Lock, Plus, RefreshCw, Sparkles, X, XCircle } from 'lucide-react';
+import { ArrowsClockwise, CheckCircle, Clock, Lock, MagicWand, Plus, Warning, X, XCircle } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
 import { useScan } from '@/components/inbox/use-scan';
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { addKeywords, removeKeyword, suggestMoreKeywords, updateWorkspace } from '@/lib/actions/workspace';
 import { PLATFORMS, PLATFORM_META, type Platform } from '@/lib/platforms';
@@ -104,29 +105,29 @@ export function ListeningScreen({
         title="Listening"
         description={`Automatic scans run ${limits.interval} on your ${limits.planName} plan.`}
         actions={
-          <Button variant="secondary" size="sm" onClick={scan} loading={scanning} disabled={!includes.length} data-testid="scan-now">
-            {!scanning && <RefreshCw className="h-3.5 w-3.5" />} Scan now
+          <Button variant="primary" size="sm" onClick={scan} loading={scanning} disabled={!includes.length} data-testid="scan-now">
+            {!scanning && <ArrowsClockwise className="h-4 w-4" weight="bold" />} Scan now
           </Button>
         }
       />
-      <div className="mx-auto grid max-w-5xl gap-5 px-5 py-6 sm:px-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-5">
+      <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-10 sm:px-8 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-4">
           <Card>
             <CardHeader
               title="Keywords"
               description="Posts that mention any of these are scored. Short phrases people actually type work best."
               action={
-                <Badge tone={includes.length >= limits.keywords ? 'warm' : 'neutral'}>
+                <Badge tone={includes.length >= limits.keywords ? 'peach' : 'neutral'}>
                   {includes.length}/{limits.keywords}
                 </Badge>
               }
             />
             <CardBody className="space-y-4">
-              <KeywordList items={includes} onRemove={remove} tone="accent" />
+              <KeywordList items={includes} onRemove={remove} tone="include" />
               <AddKeyword onAdd={(t) => add(t, 'include')} disabled={includes.length >= limits.keywords} placeholder="e.g. need a landing page designer" testId="add-keyword" />
               {includes.length >= limits.keywords && (
                 <p className="text-xs text-muted">
-                  You&apos;re at your plan&apos;s keyword limit. <Link href="/app/billing" className="font-medium text-accent hover:underline">Upgrade</Link> to track more.
+                  You&apos;re at your plan&apos;s keyword limit. <Link href="/app/billing" className="font-semibold text-ink underline decoration-lemon decoration-2 underline-offset-2">Upgrade</Link> to track more.
                 </p>
               )}
             </CardBody>
@@ -134,7 +135,7 @@ export function ListeningScreen({
               <span className="text-xs text-muted">Not sure what to track? Let the AI suggest phrases from your offer.</span>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="lemon"
                 loading={suggesting}
                 onClick={() =>
                   startSuggest(async () => {
@@ -144,15 +145,15 @@ export function ListeningScreen({
                   })
                 }
               >
-                <Sparkles className="h-3.5 w-3.5 text-accent" /> Suggest
+                {!suggesting && <MagicWand className="h-4 w-4" weight="bold" />} Suggest
               </Button>
             </CardFooter>
             {suggestions && (
-              <div className="border-t border-line bg-accent-soft/30 px-5 py-4 animate-fade-in">
+              <div className="rounded-b-card border-t border-ink/[0.07] bg-lemon-soft px-5 py-4 animate-fade-in sm:px-6">
                 <div className="flex items-center justify-between">
-                  <p className="text-[13px] font-medium">Suggestions</p>
-                  <button onClick={() => setSuggestions(null)} className="text-faint hover:text-ink" aria-label="Dismiss suggestions">
-                    <X className="h-4 w-4" />
+                  <p className="text-[13px] font-bold">Suggestions</p>
+                  <button onClick={() => setSuggestions(null)} className="rounded-full p-1 text-muted hover:bg-ink/[0.06] hover:text-ink" aria-label="Dismiss suggestions">
+                    <X className="h-4 w-4" weight="bold" />
                   </button>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -163,9 +164,9 @@ export function ListeningScreen({
                       onClick={async () => {
                         if (await add([k], 'include')) setSuggestions((s) => s && { ...s, keywords: s.keywords.filter((x) => x !== k) });
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-accent/30 bg-panel px-2 py-1 text-xs font-medium text-accent hover:bg-accent hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-full bg-panel px-2.5 py-1 text-xs font-semibold text-ink ring-1 ring-ink/15 hover:bg-lemon hover:ring-ink/30"
                     >
-                      <Plus className="h-3 w-3" /> {k}
+                      <Plus className="h-3 w-3" weight="bold" /> {k}
                     </button>
                   ))}
                   {suggestions.negativeKeywords.map((k) => (
@@ -174,10 +175,10 @@ export function ListeningScreen({
                       onClick={async () => {
                         if (await add([k], 'exclude')) setSuggestions((s) => s && { ...s, negativeKeywords: s.negativeKeywords.filter((x) => x !== k) });
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-danger/30 bg-panel px-2 py-1 text-xs font-medium text-danger hover:bg-danger hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-full bg-panel px-2.5 py-1 text-xs font-semibold text-muted ring-1 ring-ink/10 hover:bg-ink/[0.06] hover:text-ink"
                       title="Add as negative keyword"
                     >
-                      <Plus className="h-3 w-3" /> ignore “{k}”
+                      <Plus className="h-3 w-3" weight="bold" /> ignore “{k}”
                     </button>
                   ))}
                 </div>
@@ -188,7 +189,7 @@ export function ListeningScreen({
           <Card>
             <CardHeader title="Negative keywords" description="Skip any post that mentions one of these, like job boards or self-promotion." />
             <CardBody className="space-y-4">
-              <KeywordList items={excludes} onRemove={remove} tone="danger" />
+              <KeywordList items={excludes} onRemove={remove} tone="exclude" />
               <AddKeyword onAdd={(t) => add(t, 'exclude')} placeholder="e.g. [for hire]" testId="add-negative" />
             </CardBody>
           </Card>
@@ -198,10 +199,10 @@ export function ListeningScreen({
             <CardBody className="space-y-6">
               <div>
                 <div className="flex items-center justify-between">
-                  <label htmlFor="min-score" className="text-[13px] font-medium">
+                  <label htmlFor="min-score" className="text-[13px] font-bold">
                     Inbox threshold
                   </label>
-                  <span className="text-[13px] font-semibold tabular-nums">{minScore}+</span>
+                  <span className="rounded-full bg-lemon px-2 py-0.5 text-[13px] font-bold tabular-nums">{minScore}+</span>
                 </div>
                 <input
                   id="min-score"
@@ -217,7 +218,7 @@ export function ListeningScreen({
                 <p className="mt-1 text-xs text-muted">Signals scoring below this stay out of the New tab. You can still reveal them from the inbox.</p>
               </div>
               <div>
-                <label htmlFor="excluded" className="text-[13px] font-medium">
+                <label htmlFor="excluded" className="text-[13px] font-bold">
                   Excluded communities
                 </label>
                 <div className="mt-2">
@@ -236,26 +237,26 @@ export function ListeningScreen({
           </Card>
         </div>
 
-        <div className="space-y-5">
+        <div className="space-y-4">
           <Card>
             <CardHeader title="Platforms" />
-            <div className="divide-y divide-line">
+            <div className="space-y-1 px-3 pb-3 pt-2">
               {PLATFORMS.map((p) => {
                 const locked = !limits.platforms.includes(p);
                 const unavailable = !available[p];
                 return (
-                  <div key={p} className="flex items-center gap-3 px-5 py-3">
-                    <PlatformIcon platform={p} size={20} />
+                  <div key={p} className="flex items-center gap-3 rounded-2xl px-2.5 py-2.5 hover:bg-ink/[0.03]">
+                    <PlatformIcon platform={p} size={28} className="rounded-full" />
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 text-[13px] font-medium">
+                      <p className="flex items-center gap-1.5 text-sm font-bold">
                         {PLATFORM_META[p].label}
-                        {PLATFORM_META[p].beta && <Badge tone="outline">Beta</Badge>}
+                        {PLATFORM_META[p].beta && <Badge tone="lilac">beta</Badge>}
                       </p>
-                      {(locked || unavailable) && <p className="text-2xs text-muted">{locked ? 'Pro and Agency' : 'Not connected on this server'}</p>}
+                      {(locked || unavailable) && <p className="text-xs text-muted">{locked ? 'Pro and Agency' : 'Not connected on this server'}</p>}
                     </div>
                     {locked ? (
-                      <Link href="/app/billing" aria-label="Upgrade to unlock">
-                        <Lock className="h-4 w-4 text-faint" />
+                      <Link href="/app/billing" aria-label="Upgrade to unlock" className="rounded-full p-1.5 hover:bg-ink/[0.06]">
+                        <Lock className="h-4 w-4 text-muted" weight="bold" />
                       </Link>
                     ) : (
                       <Switch label={PLATFORM_META[p].label} checked={platforms.includes(p)} disabled={!canEdit || unavailable || savingPlatforms} onCheckedChange={(v) => togglePlatform(p, v)} />
@@ -277,20 +278,20 @@ export function ListeningScreen({
 
           <Card>
             <CardHeader title="Recent scans" />
-            <ol className="divide-y divide-line" data-testid="scan-runs">
-              {runs.length === 0 && <li className="px-5 py-4 text-[13px] text-muted">No scans yet.</li>}
+            <ol className="divide-y divide-ink/[0.06] pb-2" data-testid="scan-runs">
+              {runs.length === 0 && <li className="px-5 py-4 text-[13px] text-muted sm:px-6">No scans yet.</li>}
               {runs.map((r) => (
-                <li key={r.id} className="px-5 py-3">
+                <li key={r.id} className="px-5 py-3 sm:px-6">
                   <div className="flex items-center gap-2 text-[13px]">
                     <RunIcon status={r.status} />
-                    <span className="font-medium capitalize">{r.trigger}</span>
+                    <span className="font-bold capitalize">{r.trigger}</span>
                     <span className="ml-auto text-2xs text-muted">{ago(r.created_at)}</span>
                   </div>
                   <p className="mt-0.5 pl-6 text-2xs text-muted">
                     {r.status === 'queued' || r.status === 'running' ? 'In progress…' : `${r.fetched} fetched · ${r.matched} matched · ${r.inserted} new`}
                   </p>
                   {r.errors.filter((e) => e.provider !== 'none').length > 0 && (
-                    <details className="mt-1 pl-6 text-2xs text-warm">
+                    <details className="mt-1 pl-6 text-2xs font-semibold text-ink">
                       <summary className="cursor-pointer">{r.errors.length} issue{r.errors.length === 1 ? '' : 's'}</summary>
                       <ul className="mt-1 space-y-0.5 text-muted">
                         {r.errors.slice(0, 5).map((e, i) => (
@@ -316,34 +317,34 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between">
       <span className="text-muted">{label}</span>
-      <span className="font-medium tabular-nums">{value}</span>
+      <span className="font-bold tabular-nums">{value}</span>
     </div>
   );
 }
 
 function RunIcon({ status }: { status: Run['status'] }) {
-  if (status === 'queued') return <Clock className="h-4 w-4 text-faint" />;
-  if (status === 'running') return <Loader2 className="h-4 w-4 animate-spin text-accent" />;
-  if (status === 'succeeded') return <CheckCircle2 className="h-4 w-4 text-hot" />;
-  if (status === 'partial') return <AlertTriangle className="h-4 w-4 text-warm" />;
-  return <XCircle className="h-4 w-4 text-danger" />;
+  if (status === 'queued') return <Clock className="h-4 w-4 text-muted" weight="bold" aria-label="Queued" />;
+  if (status === 'running') return <Spinner className="h-4 w-4 text-ink" />;
+  if (status === 'succeeded') return <CheckCircle className="h-4 w-4 text-success" weight="fill" aria-label="Succeeded" />;
+  if (status === 'partial') return <Warning className="h-4 w-4 text-ink" weight="fill" aria-label="Partly succeeded" />;
+  return <XCircle className="h-4 w-4 text-danger" weight="fill" aria-label="Failed" />;
 }
 
-function KeywordList({ items, onRemove, tone }: { items: Keyword[]; onRemove: (id: string) => void; tone: 'accent' | 'danger' }) {
-  if (!items.length) return <p className="text-[13px] text-faint">None yet.</p>;
+function KeywordList({ items, onRemove, tone }: { items: Keyword[]; onRemove: (id: string) => void; tone: 'include' | 'exclude' }) {
+  if (!items.length) return <p className="text-[13px] text-muted">None yet.</p>;
   return (
     <ul className="flex flex-wrap gap-1.5">
       {items.map((k) => (
         <li
           key={k.id}
           className={cn(
-            'inline-flex items-center gap-1 rounded-md py-1 pl-2 pr-1 text-[13px] font-medium',
-            tone === 'accent' ? 'bg-accent-soft text-accent' : 'bg-danger-soft text-danger',
+            'inline-flex items-center gap-1 rounded-full py-1 pl-3 pr-1 text-[13px] font-semibold',
+            tone === 'include' ? 'bg-lemon text-ink' : 'bg-ink/[0.06] text-muted line-through decoration-ink/30',
           )}
         >
           {k.term}
-          <button onClick={() => onRemove(k.id)} className="rounded p-0.5 opacity-60 hover:bg-black/5 hover:opacity-100" aria-label={`Remove ${k.term}`}>
-            <X className="h-3 w-3" />
+          <button onClick={() => onRemove(k.id)} className="rounded-full p-1 opacity-60 hover:bg-ink/10 hover:opacity-100" aria-label={`Remove ${k.term}`}>
+            <X className="h-3 w-3" weight="bold" />
           </button>
         </li>
       ))}

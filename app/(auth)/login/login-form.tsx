@@ -46,8 +46,8 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
   if (magicSent) {
     return (
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
-        <p className="mt-2 text-sm text-muted">
+        <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Check your email</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">
           We sent a sign-in link to <span className="font-medium text-ink">{email}</span>. It expires in an hour.
         </p>
         <Button variant="ghost" className="mt-6 -ml-3" onClick={() => setMagicSent(false)}>
@@ -59,8 +59,8 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
-      <p className="mt-1.5 text-sm text-muted">Sign in to see today&apos;s signals.</p>
+      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Welcome <mark className="hl bg-transparent text-inherit">back</mark></h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-muted">Sign in to see today&apos;s signals.</p>
       <div className="mt-8">
         <GoogleButton next={dest} />
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -71,7 +71,7 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
             label={
               <span className="flex items-center justify-between">
                 Password
-                <Link href="/forgot-password" className="text-xs font-normal text-muted hover:text-ink">
+                <Link href="/forgot-password" className="text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
                   Forgot password?
                 </Link>
               </span>
@@ -81,7 +81,7 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
             <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           {error && (
-            <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger">
+            <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger">
               {error}
             </p>
           )}
@@ -89,13 +89,13 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
             Sign in
           </Button>
         </form>
-        <button type="button" onClick={sendMagicLink} className="mt-3 w-full text-center text-[13px] text-muted hover:text-ink">
+        <button type="button" onClick={sendMagicLink} className="mt-4 w-full rounded-full py-2 text-center text-[13px] font-semibold text-muted hover:bg-ink/[0.05] hover:text-ink">
           Email me a sign-in link instead
         </button>
       </div>
       <p className="mt-8 text-center text-[13px] text-muted">
         New to SignalReach?{' '}
-        <Link href={`/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-medium text-ink hover:underline">
+        <Link href={`/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold text-ink underline decoration-lemon decoration-[3px] underline-offset-4 hover:decoration-ink">
           Create an account
         </Link>
       </p>

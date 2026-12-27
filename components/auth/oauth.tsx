@@ -36,8 +36,8 @@ export function GoogleButton({ next }: { next: string }) {
         </svg>
         Continue with Google
       </Button>
-      <div className="my-5 flex items-center gap-3 text-2xs uppercase tracking-wider text-faint">
-        <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+      <div className="my-5 flex items-center gap-3 text-2xs font-semibold uppercase tracking-[0.1em] text-faint">
+        <span className="h-px flex-1 bg-ink/10" /> or <span className="h-px flex-1 bg-ink/10" />
       </div>
     </>
   );

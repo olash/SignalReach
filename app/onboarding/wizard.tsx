@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { ArrowLeft, ArrowRight, Briefcase, Building2, Check, Globe, Lock, Rocket, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Briefcase, Buildings, CheckCircle, Globe, Lock, MagicWand, RocketLaunch } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
+import { Hl, MarkerNote } from '@/components/brand/scribbles';
 import { Logo } from '@/components/logo';
 import { PlatformIcon } from '@/components/platform-icon';
 import { TagInput } from '@/components/tag-input';
@@ -16,10 +17,10 @@ import { cn } from '@/lib/utils';
 
 type Persona = 'freelancer' | 'agency' | 'saas';
 
-const PERSONAS: { id: Persona; icon: typeof Briefcase; title: string; body: string; namePlaceholder: string; nameLabel: string }[] = [
-  { id: 'freelancer', icon: Briefcase, title: 'Freelancer or consultant', body: 'Find people hiring for your skills.', nameLabel: 'Workspace name', namePlaceholder: 'Ada Design Studio' },
-  { id: 'agency', icon: Building2, title: 'Agency', body: 'Find leads for your agency or a client.', nameLabel: 'Agency or client name', namePlaceholder: 'Northwind (client)' },
-  { id: 'saas', icon: Rocket, title: 'SaaS or product', body: 'Find people who need your product.', nameLabel: 'Product name', namePlaceholder: 'Acme Analytics' },
+const PERSONAS: { id: Persona; icon: typeof Briefcase; bg: string; title: string; body: string; namePlaceholder: string; nameLabel: string }[] = [
+  { id: 'freelancer', icon: Briefcase, bg: 'bg-peach', title: 'Freelancer or consultant', body: 'Find people hiring for your skills.', nameLabel: 'Workspace name', namePlaceholder: 'Ada Design Studio' },
+  { id: 'agency', icon: Buildings, bg: 'bg-sky', title: 'Agency', body: 'Find leads for your agency or a client.', nameLabel: 'Agency or client name', namePlaceholder: 'Northwind (client)' },
+  { id: 'saas', icon: RocketLaunch, bg: 'bg-mint', title: 'SaaS or product', body: 'Find people who need your product.', nameLabel: 'Product name', namePlaceholder: 'Acme Analytics' },
 ];
 
 const STEPS = ['About you', 'Your offer', 'Keywords', 'Platforms'] as const;
@@ -138,8 +139,8 @@ export function OnboardingWizard({
     return (
       <Shell step={-1} hasWorkspaces={hasWorkspaces}>
         <div className="max-w-md">
-          <h1 className="text-2xl font-semibold tracking-tight">You&apos;ve reached your workspace limit</h1>
-          <p className="mt-2 text-sm text-muted">Your {limits.planName} plan doesn&apos;t include more workspaces. Upgrade to add another.</p>
+          <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">You&apos;ve reached your workspace limit</h1>
+          <p className="mt-3 text-[15px] text-muted">Your {limits.planName} plan doesn&apos;t include more workspaces. Upgrade to add another.</p>
           <div className="mt-6 flex gap-2">
             <Link href="/app/billing" className={buttonClass('primary')}>See plans</Link>
             <Link href="/app" className={buttonClass('secondary')}>Back to app</Link>
@@ -153,12 +154,11 @@ export function OnboardingWizard({
     return (
       <Shell step={4} hasWorkspaces={hasWorkspaces}>
         <div className="flex max-w-md flex-col items-start gap-4" data-testid="onboarding-creating">
-          <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft">
-            <span className="absolute inset-0 animate-pulse-ring rounded-full bg-accent/30" />
-            <Sparkles className="h-5 w-5 text-accent" />
-          </span>
-          <h1 className="text-2xl font-semibold tracking-tight">Setting up {name}…</h1>
-          <p className="text-sm text-muted">Creating your workspace and starting the first scan across {platforms.length} platform{platforms.length === 1 ? '' : 's'}. Results start appearing in your inbox within a minute.</p>
+          <MarkerNote rotate={-3} className="text-[26px]">hang tight…</MarkerNote>
+          <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">
+            Setting up <Hl animate>{name}</Hl>…
+          </h1>
+          <p className="text-[15px] leading-relaxed text-muted">Creating your workspace and starting the first scan across {platforms.length} platform{platforms.length === 1 ? '' : 's'}. Results start appearing in your inbox within a minute.</p>
         </div>
       </Shell>
     );
@@ -169,8 +169,8 @@ export function OnboardingWizard({
       <div className="w-full max-w-xl animate-slide-up" key={step}>
         {step === 0 && (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">{firstName && !hasWorkspaces ? `Welcome, ${firstName}. ` : ''}What are you selling?</h1>
-            <p className="mt-1.5 text-sm text-muted">This shapes how SignalReach scores posts and writes replies.</p>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">{firstName && !hasWorkspaces ? `Welcome, ${firstName}. ` : ''}What are you selling?</h1>
+            <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">This shapes how SignalReach scores posts and writes replies.</p>
             <div className="mt-7 grid gap-2.5" role="radiogroup" aria-label="What best describes you">
               {PERSONAS.map((p) => (
                 <button
@@ -180,18 +180,26 @@ export function OnboardingWizard({
                   aria-checked={persona === p.id}
                   onClick={() => setPersona(p.id)}
                   className={cn(
-                    'flex items-center gap-4 rounded-xl border bg-panel px-4 py-3.5 text-left transition-all',
-                    persona === p.id ? 'border-ink ring-1 ring-ink' : 'border-line hover:border-line-strong',
+                    'group flex items-center gap-4 rounded-2xl bg-panel px-4 py-4 text-left shadow-card ring-1 transition-all',
+                    persona === p.id ? 'ring-2 ring-ink' : 'ring-ink/[0.08] hover:ring-ink/25',
                   )}
                 >
-                  <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', persona === p.id ? 'bg-ink text-white' : 'bg-subtle text-muted')}>
-                    <p.icon className="h-4 w-4" />
+                  <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink', p.bg)}>
+                    <p.icon className="h-6 w-6" weight="duotone" />
                   </span>
                   <span className="flex-1">
-                    <span className="block text-sm font-medium">{p.title}</span>
+                    <span className="block text-[15px] font-bold">{p.title}</span>
                     <span className="block text-[13px] text-muted">{p.body}</span>
                   </span>
-                  {persona === p.id && <Check className="h-4 w-4 text-ink" />}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-1 transition-colors',
+                      persona === p.id ? 'bg-ink text-lemon ring-ink' : 'ring-ink/20 group-hover:ring-ink/40',
+                    )}
+                  >
+                    {persona === p.id && <CheckCircle className="h-6 w-6" weight="fill" />}
+                  </span>
                 </button>
               ))}
             </div>
@@ -205,22 +213,22 @@ export function OnboardingWizard({
 
         {step === 1 && (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">Describe your offer</h1>
-            <p className="mt-1.5 text-sm text-muted">Paste your website and we&apos;ll draft this for you, or write it yourself.</p>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">Describe your offer</h1>
+            <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">Paste your website and we&apos;ll draft this for you, or write it yourself.</p>
             <div className="mt-7 flex gap-2">
               <div className="relative flex-1">
-                <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
+                <Globe className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" weight="bold" />
                 <Input
                   aria-label="Website URL"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), runAnalyze())}
                   placeholder="yourwebsite.com"
-                  className="pl-9"
+                  className="pl-10"
                 />
               </div>
-              <Button variant="accent" onClick={runAnalyze} loading={analyzing} disabled={!url.trim()}>
-                <Wand2 className="h-4 w-4" /> {analyzed ? 'Re-analyse' : 'Analyse'}
+              <Button variant="lemon" size="lg" onClick={runAnalyze} loading={analyzing} disabled={!url.trim()} className="h-11">
+                {!analyzing && <MagicWand className="h-4 w-4" weight="bold" />} {analyzed ? 'Re-analyse' : 'Analyse'}
               </Button>
             </div>
             <div className={cn('mt-6 space-y-4 transition-opacity', analyzing && 'pointer-events-none opacity-50')}>
@@ -249,15 +257,15 @@ export function OnboardingWizard({
 
         {step === 2 && (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">What should we listen for?</h1>
-            <p className="mt-1.5 text-sm text-muted">Phrases people use when they need you. Short phrases work best: &quot;need a designer&quot;, &quot;alternative to Hotjar&quot;.</p>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">What should we listen for?</h1>
+            <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">Phrases people use when they need you. Short phrases work best: &quot;need a designer&quot;, &quot;alternative to Hotjar&quot;.</p>
             <div className="mt-7 space-y-5">
               <Field
                 label={
                   <span className="flex items-center justify-between">
-                    <span>Keywords <span className="font-normal text-faint">({keywords.length}/{limits.keywords})</span></span>
-                    <button type="button" onClick={runSuggest} disabled={suggesting} className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline disabled:opacity-60">
-                      {suggesting ? <Spinner className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />} Suggest more
+                    <span>Keywords <span className="font-medium text-faint">({keywords.length}/{limits.keywords})</span></span>
+                    <button type="button" onClick={runSuggest} disabled={suggesting} className="inline-flex items-center gap-1 rounded-full bg-lemon px-2.5 py-1 text-xs font-bold text-ink hover:bg-lemon-deep disabled:opacity-60">
+                      {suggesting ? <Spinner className="h-3 w-3 text-ink" /> : <MagicWand className="h-3 w-3" weight="bold" />} Suggest more
                     </button>
                   </span>
                 }
@@ -275,32 +283,39 @@ export function OnboardingWizard({
 
         {step === 3 && (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">Where should we look?</h1>
-            <p className="mt-1.5 text-sm text-muted">You can change this any time in Listening settings.</p>
-            <div className="mt-7 divide-y divide-line rounded-xl border border-line bg-panel">
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">Where should we look?</h1>
+            <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">You can change this any time in Listening settings.</p>
+            <div className="mt-7 grid gap-2">
               {PLATFORMS.map((p) => {
                 const meta = PLATFORM_META[p];
                 const locked = !limits.platforms.includes(p);
                 const unavailable = !available[p];
                 const on = platforms.includes(p);
                 return (
-                  <label key={p} className={cn('flex cursor-pointer items-center gap-3.5 px-4 py-3', (locked || unavailable) && 'cursor-not-allowed opacity-60')}>
-                    <PlatformIcon platform={p} size={22} />
+                  <label
+                    key={p}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-3.5 rounded-2xl bg-panel px-4 py-3.5 shadow-card ring-1 transition-all',
+                      on && !locked && !unavailable ? 'ring-2 ring-ink' : 'ring-ink/[0.08] hover:ring-ink/25',
+                      (locked || unavailable) && 'cursor-not-allowed opacity-60 hover:ring-ink/[0.08]',
+                    )}
+                  >
+                    <PlatformIcon platform={p} size={30} className="rounded-full" />
                     <span className="flex-1">
-                      <span className="flex items-center gap-2 text-sm font-medium">
+                      <span className="flex items-center gap-2 text-[15px] font-bold">
                         {meta.label}
-                        {meta.beta && <span className="rounded bg-subtle px-1.5 py-0.5 text-2xs font-medium text-muted">Beta</span>}
+                        {meta.beta && <span className="rounded-full bg-lilac px-1.5 text-2xs font-bold">beta</span>}
                       </span>
                       <span className="block text-xs text-muted">
                         {locked ? 'Available on Pro and Agency' : unavailable ? 'Not connected on this server yet' : p === 'reddit' ? 'Subreddit posts and comments' : p === 'twitter' ? 'Latest posts and replies' : p === 'linkedin' ? 'Public posts' : p === 'hackernews' ? 'Stories, Ask HN and comments' : 'Public posts'}
                       </span>
                     </span>
                     {locked ? (
-                      <Lock className="h-4 w-4 text-faint" />
+                      <Lock className="h-4 w-4 text-muted" weight="bold" />
                     ) : (
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[rgb(var(--ink))]"
+                        className="h-5 w-5 rounded accent-[rgb(var(--ink))]"
                         disabled={unavailable}
                         checked={on}
                         onChange={(e) => setPlatforms(e.target.checked ? [...platforms, p] : platforms.filter((x) => x !== p))}
@@ -317,23 +332,23 @@ export function OnboardingWizard({
         <div className="mt-8 flex items-center justify-between">
           {step > 0 ? (
             <Button variant="ghost" onClick={() => setStep(step - 1)}>
-              <ArrowLeft className="h-4 w-4" /> Back
+              <ArrowLeft className="h-4 w-4" weight="bold" /> Back
             </Button>
           ) : (
             <span />
           )}
           {step < 3 ? (
-            <Button onClick={() => (step === 1 ? goToKeywords() : setStep(step + 1))} disabled={!canNext}>
-              Continue <ArrowRight className="h-4 w-4" />
+            <Button size="lg" onClick={() => (step === 1 ? goToKeywords() : setStep(step + 1))} disabled={!canNext}>
+              Continue <ArrowRight className="h-4 w-4" weight="bold" />
             </Button>
           ) : (
-            <Button onClick={finish} disabled={!canNext} variant="accent">
-              <Sparkles className="h-4 w-4" /> Create workspace &amp; scan
+            <Button size="lg" onClick={finish} disabled={!canNext} variant="lemon">
+              Create workspace &amp; scan <ArrowRight className="h-4 w-4" weight="bold" />
             </Button>
           )}
         </div>
         {step === 1 && offerSummary.trim().length < 10 && (
-          <p className="mt-3 text-right text-xs text-faint">Add a short description of your offer to continue.</p>
+          <p className="mt-3 text-right text-xs text-muted">Add a short description of your offer to continue.</p>
         )}
       </div>
     </Shell>
@@ -342,31 +357,45 @@ export function OnboardingWizard({
 
 function Shell({ step, children, aside, hasWorkspaces }: { step: number; children: React.ReactNode; aside?: React.ReactNode; hasWorkspaces: boolean }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.2fr_1fr]">
+    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.15fr_1fr]">
       <div className="flex flex-col px-6 py-6 sm:px-12">
         <div className="flex items-center justify-between">
-          <Logo />
+          <Logo size={19} />
           {hasWorkspaces && (
-            <Link href="/app" className="text-[13px] text-muted hover:text-ink">
+            <Link href="/app" className={buttonClass('ghost', 'sm')}>
               Cancel
             </Link>
           )}
         </div>
         {step >= 0 && step < 4 && (
-          <ol className="mt-10 flex gap-2" aria-label="Progress">
+          <ol className="mt-10 flex flex-wrap gap-1.5" aria-label="Progress">
             {STEPS.map((s, i) => (
-              <li key={s} className="flex-1">
-                <span className={cn('block h-1 rounded-full', i <= step ? 'bg-ink' : 'bg-line')} />
-                <span className={cn('mt-2 block text-2xs font-medium', i === step ? 'text-ink' : 'text-faint')} aria-current={i === step ? 'step' : undefined}>
-                  {s}
+              <li
+                key={s}
+                aria-current={i === step ? 'step' : undefined}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-xs font-bold transition-colors',
+                  i === step ? 'bg-ink text-white' : i < step ? 'bg-panel text-ink ring-1 ring-ink/10' : 'text-faint',
+                )}
+              >
+                <span
+                  className={cn(
+                    'flex h-5 w-5 items-center justify-center rounded-full text-[10px]',
+                    i === step ? 'bg-lemon text-ink' : i < step ? 'bg-mint text-ink' : 'bg-ink/[0.06]',
+                  )}
+                >
+                  {i + 1}
                 </span>
+                {s}
               </li>
             ))}
           </ol>
         )}
-        <div className="flex flex-1 items-start pb-10 pt-10 sm:pt-14">{children}</div>
+        <div className="flex flex-1 items-start pb-10 pt-10 sm:pt-12">{children}</div>
       </div>
-      <aside className="hidden border-l border-line bg-subtle/60 lg:block">{aside}</aside>
+      <aside className="hidden p-3 lg:block">
+        <div className="sticky top-3 h-[calc(100vh-1.5rem)] overflow-hidden rounded-[32px] bg-subtle dot-grid">{aside}</div>
+      </aside>
     </div>
   );
 }
@@ -390,45 +419,80 @@ function ProfilePreview({
   negatives: string[];
   platforms: Platform[];
 }) {
-  const label = PERSONAS.find((p) => p.id === persona)?.title;
+  const meta = PERSONAS.find((p) => p.id === persona);
+  const sample = keywords[0];
   return (
-    <div className="sticky top-0 flex h-screen items-center justify-center p-10">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-panel p-5 shadow-pop">
-        <p className="text-2xs font-semibold uppercase tracking-wider text-faint">Offer profile</p>
-        <h2 className="mt-2 text-lg font-semibold tracking-tight">{name || productName || 'Your workspace'}</h2>
-        {label && <p className="text-xs text-muted">{label}</p>}
-        <dl className="mt-4 space-y-3 text-[13px]">
-          <div>
-            <dt className="text-2xs font-medium text-faint">Offer</dt>
-            <dd className={cn('mt-0.5 line-clamp-3', offerSummary ? 'text-ink' : 'text-faint')}>{offerSummary || 'What you sell, in a sentence.'}</dd>
+    <div className="flex h-full flex-col items-center justify-center gap-5 p-10">
+      <div className="relative w-full max-w-sm">
+        <MarkerNote rotate={-4} className="absolute -top-9 left-2 text-[22px]">
+          your offer profile
+        </MarkerNote>
+        <div className="-rotate-1 rounded-[22px] bg-panel p-5 shadow-lift">
+          <div className="flex items-center gap-3">
+            <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', meta?.bg ?? 'bg-ink/[0.06]')}>
+              {meta ? <meta.icon className="h-5 w-5" weight="duotone" /> : null}
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate font-display text-lg font-extrabold tracking-[-0.02em]">{name || productName || 'Your workspace'}</h2>
+              <p className="text-xs text-muted">{meta?.title ?? 'Pick what describes you'}</p>
+            </div>
           </div>
-          <div>
-            <dt className="text-2xs font-medium text-faint">Ideal customer</dt>
-            <dd className={cn('mt-0.5 line-clamp-2', idealCustomer ? 'text-ink' : 'text-faint')}>{idealCustomer || 'Who you want to hear from.'}</dd>
-          </div>
-          <div>
-            <dt className="text-2xs font-medium text-faint">Listening for</dt>
-            <dd className="mt-1 flex flex-wrap gap-1">
-              {keywords.length ? keywords.slice(0, 8).map((k) => <span key={k} className="rounded-md bg-accent-soft px-1.5 py-0.5 text-2xs font-medium text-accent">{k}</span>) : <span className="text-faint">Keywords appear here.</span>}
-              {keywords.length > 8 && <span className="text-2xs text-faint">+{keywords.length - 8}</span>}
-            </dd>
-          </div>
-          {negatives.length > 0 && (
+          <dl className="mt-4 space-y-3 text-[13px]">
             <div>
-              <dt className="text-2xs font-medium text-faint">Ignoring</dt>
-              <dd className="mt-1 flex flex-wrap gap-1">
-                {negatives.slice(0, 6).map((k) => <span key={k} className="rounded-md bg-danger-soft px-1.5 py-0.5 text-2xs font-medium text-danger">{k}</span>)}
+              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Offer</dt>
+              <dd className={cn('mt-0.5 line-clamp-3', offerSummary ? 'text-ink' : 'text-faint')}>{offerSummary || 'What you sell, in a sentence.'}</dd>
+            </div>
+            <div>
+              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Ideal customer</dt>
+              <dd className={cn('mt-0.5 line-clamp-2', idealCustomer ? 'text-ink' : 'text-faint')}>{idealCustomer || 'Who you want to hear from.'}</dd>
+            </div>
+            <div>
+              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Listening for</dt>
+              <dd className="mt-1.5 flex flex-wrap gap-1">
+                {keywords.length ? (
+                  keywords.slice(0, 8).map((k) => (
+                    <span key={k} className="rounded-full bg-lemon px-2 py-0.5 text-2xs font-bold">
+                      {k}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-faint">Keywords appear here.</span>
+                )}
+                {keywords.length > 8 && <span className="text-2xs font-semibold text-muted">+{keywords.length - 8}</span>}
               </dd>
             </div>
-          )}
-          <div>
-            <dt className="text-2xs font-medium text-faint">On</dt>
-            <dd className="mt-1 flex gap-1.5">
-              {platforms.map((p) => <PlatformIcon key={p} platform={p} size={20} />)}
-            </dd>
-          </div>
-        </dl>
+            {negatives.length > 0 && (
+              <div>
+                <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Ignoring</dt>
+                <dd className="mt-1.5 flex flex-wrap gap-1">
+                  {negatives.slice(0, 6).map((k) => (
+                    <span key={k} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-2xs font-semibold text-muted line-through decoration-ink/40">
+                      {k}
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">On</dt>
+              <dd className="mt-1.5 flex gap-1.5">
+                {platforms.map((p) => (
+                  <PlatformIcon key={p} platform={p} size={22} className="rounded-full" />
+                ))}
+              </dd>
+            </div>
+          </dl>
+        </div>
       </div>
+      {sample && (
+        <div className="w-full max-w-sm rotate-[1.5deg] animate-fade-in rounded-[22px] bg-ink p-5 text-white shadow-lift">
+          <p className="text-2xs font-bold uppercase tracking-[0.1em] text-white/55">A post you&rsquo;d catch</p>
+          <p className="mt-2 text-[15px] leading-relaxed">
+            &ldquo;…<mark className="hl bg-transparent text-ink">{sample}</mark>…&rdquo;
+          </p>
+          <p className="mt-3 text-xs text-white/60">Scored 0–100 for intent, with a reason you can check.</p>
+        </div>
+      )}
     </div>
   );
 }

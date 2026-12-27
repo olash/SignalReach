@@ -1,4 +1,4 @@
-import { Check, Minus } from 'lucide-react';
+import { Check, Minus } from '@phosphor-icons/react/ssr';
 import type { ReactNode } from 'react';
 import { describeInterval, PLANS, type PlanTier } from '@/lib/plans';
 import { PLATFORM_META } from '@/lib/platforms';
@@ -30,28 +30,39 @@ export function PricingTable({ current, renderCta }: { current?: PlanTier; rende
             key={plan}
             data-plan={plan}
             className={cn(
-              'relative flex flex-col rounded-2xl border bg-panel p-6 shadow-card',
-              featured ? 'border-ink/80 ring-1 ring-ink/80' : 'border-line',
+              'relative flex flex-col rounded-[28px] p-6 sm:p-7',
+              featured ? 'bg-ink text-white shadow-lift' : 'bg-panel text-ink shadow-card ring-1 ring-ink/[0.06]',
             )}
           >
-            {featured && (
-              <span className="absolute -top-2.5 left-6 rounded-full bg-ink px-2.5 py-0.5 text-2xs font-medium text-white">Most popular</span>
-            )}
-            <div className="flex items-baseline justify-between">
-              <h3 className="text-[15px] font-semibold">{p.name}</h3>
-              {current === plan && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-2xs font-medium text-accent">Current plan</span>}
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-2xl font-extrabold tracking-[-0.025em]">{p.name}</h3>
+              {current === plan ? (
+                <span className="rounded-full bg-lemon px-2.5 py-0.5 text-2xs font-bold text-ink">Current plan</span>
+              ) : (
+                featured && <span className="rounded-full bg-lemon px-2.5 py-0.5 text-2xs font-bold text-ink">Most popular</span>
+              )}
             </div>
-            <p className="mt-1 text-[13px] text-muted">{p.tagline}</p>
-            <p className="mt-5 flex items-baseline gap-1">
-              <span className="text-4xl font-semibold tracking-tight">${p.priceMonthly}</span>
-              <span className="text-sm text-muted">/ month</span>
+            <p className={cn('mt-1 text-sm', featured ? 'text-white/70' : 'text-muted')}>{p.tagline}</p>
+            <p className="mt-6 flex items-baseline gap-1.5">
+              <span className="font-display text-[56px] font-extrabold leading-none tracking-[-0.045em]">${p.priceMonthly}</span>
+              <span className={cn('text-sm font-medium', featured ? 'text-white/70' : 'text-muted')}>/ month</span>
             </p>
-            <div className="mt-5">{renderCta(plan)}</div>
-            <ul className="mt-6 space-y-2.5 text-[13px]">
+            <div className="mt-6">{renderCta(plan)}</div>
+            <ul className="mt-7 space-y-3 text-sm">
               {planFeatures(plan).map((f) => (
-                <li key={f.label} className={cn('flex items-start gap-2', !f.included && 'text-faint')}>
-                  {f.included ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hot" /> : <Minus className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+                <li
+                  key={f.label}
+                  className={cn('flex items-start gap-2.5', !f.included && (featured ? 'text-white/45' : 'text-faint'))}
+                >
+                  {f.included ? (
+                    <span className={cn('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full', featured ? 'bg-lemon text-ink' : 'bg-ink text-white')}>
+                      <Check className="h-2.5 w-2.5" weight="bold" />
+                    </span>
+                  ) : (
+                    <Minus className="mt-0.5 h-4 w-4 shrink-0" weight="bold" />
+                  )}
                   {f.label}
+                  {!f.included && <span className="sr-only"> (not included)</span>}
                 </li>
               ))}
             </ul>

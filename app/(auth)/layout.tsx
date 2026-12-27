@@ -1,39 +1,37 @@
 import Link from 'next/link';
+import { MarkerNote, ScribbleArrow } from '@/components/brand/scribbles';
 import { Logo } from '@/components/logo';
-import { PlatformIcon } from '@/components/platform-icon';
-import { ScoreBadge } from '@/components/score';
+import { CONVOS, ConvoCard } from '@/components/marketing/board';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
+    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_1fr]">
       <div className="flex flex-col px-6 py-6 sm:px-10">
-        <Link href="/" aria-label="SignalReach home" className="self-start">
-          <Logo />
+        <Link href="/" aria-label="SignalReach home" className="self-start rounded-lg">
+          <Logo size={19} />
         </Link>
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-sm">{children}</div>
+          <div className="w-full max-w-[380px]">{children}</div>
         </div>
-        <p className="text-center text-2xs text-faint">By continuing you agree to use SignalReach responsibly and follow each platform&apos;s rules.</p>
+        <p className="text-center text-xs text-muted">By continuing you agree to use SignalReach responsibly and follow each platform&apos;s rules.</p>
       </div>
-      <aside className="relative hidden overflow-hidden border-l border-line bg-ink lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgb(var(--accent)/0.35),transparent_55%)]" />
-        <div className="relative flex h-full flex-col justify-between p-12 text-white">
-          <p className="max-w-sm text-balance text-2xl font-semibold leading-snug tracking-tight">
-            &ldquo;Three of my last five clients came from threads SignalReach found before anyone else replied.&rdquo;
+      <aside className="relative hidden p-3 lg:block" aria-hidden>
+        <div className="relative flex h-full flex-col overflow-hidden rounded-[32px] bg-ink px-12 pb-0 pt-14 text-white">
+          <p className="max-w-[16ch] font-display text-[44px] font-extrabold leading-[0.98] tracking-[-0.04em] text-balance">
+            People ask for help every minute. <span className="text-lemon">Be the one who answers.</span>
           </p>
-          <div className="space-y-2.5">
-            {[
-              { p: 'reddit' as const, s: 94, t: 'Need a Shopify dev to fix checkout, paying well' },
-              { p: 'twitter' as const, s: 86, t: 'Who do you use for B2B landing pages? Ours converts at 0.8%' },
-              { p: 'bluesky' as const, s: 71, t: 'Is there a tool that watches Reddit for leads?' },
-            ].map((r) => (
-              <div key={r.t} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 backdrop-blur">
-                <PlatformIcon platform={r.p} size={18} />
-                <span className="min-w-0 flex-1 truncate text-[13px] text-white/90">{r.t}</span>
-                <ScoreBadge score={r.s} />
-              </div>
-            ))}
-            <p className="pt-3 text-xs text-white/50">Freelance product designer, using SignalReach since beta</p>
+          <div className="relative mt-auto">
+            <div className="absolute -top-16 right-6 flex items-end gap-1 text-lemon">
+              <MarkerNote rotate={-5} className="text-[24px] text-lemon">
+                fresh this morning
+              </MarkerNote>
+              <ScribbleArrow variant="down" className="h-12 w-8 translate-y-6" />
+            </div>
+            <div className="relative mx-auto h-[360px] max-w-[460px]">
+              <ConvoCard c={CONVOS[0]} compact className="absolute left-0 top-10 w-[78%] -rotate-[4deg]" />
+              <ConvoCard c={CONVOS[4]} compact className="absolute right-0 top-32 w-[74%] rotate-[3deg]" />
+              <ConvoCard c={CONVOS[6]} compact className="absolute left-8 top-[230px] w-[76%] -rotate-1" />
+            </div>
           </div>
         </div>
       </aside>

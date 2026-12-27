@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Archive, ArrowLeft, Bookmark, BookmarkCheck, Check, Copy, ExternalLink, History, MessageCircle, RotateCcw, Sparkles, ThumbsUp, Repeat2, ArrowUp } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowSquareOut, ArrowUp, ArrowUUpLeft, BookmarkSimple, ChatCircle, Check, ClockCounterClockwise, Copy, Heart, MagicWand, Repeat, X } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PlatformIcon } from '@/components/platform-icon';
-import { INTENT_LABEL, ScoreRing } from '@/components/score';
+import { IntentChip, ScoreRing } from '@/components/score';
+import { HighlightText } from './highlight-text';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/components/ui/menu';
@@ -32,6 +33,7 @@ export function SignalDetail({
   onStatus,
   onBack,
   draftRequest,
+  sheet = false,
 }: {
   signal: InboxSignal;
   defaultTone: Tone;
@@ -39,6 +41,8 @@ export function SignalDetail({
   onBack: () => void;
   /** Incremented by the "d" shortcut to trigger a draft. */
   draftRequest: number;
+  /** Rendered in the board layout's side sheet. */
+  sheet?: boolean;
 }) {
   const s = signal;
   const meta = PLATFORM_META[s.platform];
@@ -116,33 +120,39 @@ export function SignalDetail({
   const over = draft.length > meta.replyLimit;
   const engagement = [
     s.engagement.score !== undefined && { icon: ArrowUp, value: s.engagement.score, label: 'points' },
-    s.engagement.likes !== undefined && { icon: ThumbsUp, value: s.engagement.likes, label: 'likes' },
-    s.engagement.replies !== undefined && { icon: MessageCircle, value: s.engagement.replies, label: 'replies' },
-    s.engagement.reposts !== undefined && { icon: Repeat2, value: s.engagement.reposts, label: 'reposts' },
-  ].filter(Boolean) as { icon: typeof ThumbsUp; value: number; label: string }[];
+    s.engagement.likes !== undefined && { icon: Heart, value: s.engagement.likes, label: 'likes' },
+    s.engagement.replies !== undefined && { icon: ChatCircle, value: s.engagement.replies, label: 'replies' },
+    s.engagement.reposts !== undefined && { icon: Repeat, value: s.engagement.reposts, label: 'reposts' },
+  ].filter(Boolean) as { icon: typeof Heart; value: number; label: string }[];
 
   return (
     <div className="flex h-full flex-col" data-testid="signal-detail">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 sm:px-5">
-        <Button variant="ghost" size="icon" className="lg:hidden" onClick={onBack} aria-label="Back to list">
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
+      <div className="flex items-center gap-1 border-b border-ink/[0.07] px-3 py-2.5 sm:px-4">
+        {sheet ? (
+          <Button variant="ghost" size="icon" onClick={onBack} aria-label="Close">
+            <X className="h-4 w-4" weight="bold" />
+          </Button>
+        ) : (
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={onBack} aria-label="Back to list">
+            <ArrowLeft className="h-4 w-4" weight="bold" />
+          </Button>
+        )}
         <Tooltip content={<span>Save <Kbd>S</Kbd></span>}>
           <Button variant={s.status === 'saved' ? 'secondary' : 'ghost'} size="sm" onClick={() => onStatus(s.id, s.status === 'saved' ? 'new' : 'saved')}>
-            {s.status === 'saved' ? <BookmarkCheck className="h-4 w-4 text-accent" /> : <Bookmark className="h-4 w-4" />}
+            <BookmarkSimple className="h-4 w-4" weight={s.status === 'saved' ? 'fill' : 'bold'} />
             <span className="hidden sm:inline">{s.status === 'saved' ? 'Saved' : 'Save'}</span>
           </Button>
         </Tooltip>
         <Tooltip content={<span>Archive <Kbd>E</Kbd></span>}>
           <Button variant="ghost" size="sm" onClick={() => onStatus(s.id, s.status === 'archived' ? 'new' : 'archived')}>
-            {s.status === 'archived' ? <RotateCcw className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+            {s.status === 'archived' ? <ArrowUUpLeft className="h-4 w-4" weight="bold" /> : <Archive className="h-4 w-4" weight="bold" />}
             <span className="hidden sm:inline">{s.status === 'archived' ? 'Restore' : 'Archive'}</span>
           </Button>
         </Tooltip>
         <Menu>
           <MenuTrigger asChild>
             <Button variant="ghost" size="sm" data-testid="status-menu">
-              <span className="h-2 w-2 rounded-full bg-accent" />
+              <span className="h-2 w-2 rounded-full bg-ink" />
               {STATUS_LABEL[s.status]}
             </Button>
           </MenuTrigger>
@@ -151,25 +161,25 @@ export function SignalDetail({
             {(['new', 'saved', 'replied', 'conversation', 'won', 'lost', 'archived'] as SignalStatus[]).map((st) => (
               <MenuItem key={st} onSelect={() => onStatus(s.id, st)}>
                 {STATUS_LABEL[st]}
-                {st === s.status && <Check className="ml-auto h-3.5 w-3.5" />}
+                {st === s.status && <Check className="ml-auto" weight="bold" />}
               </MenuItem>
             ))}
           </MenuContent>
         </Menu>
         <div className="flex-1" />
         {s.url && (
-          <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-muted hover:bg-subtle hover:text-ink">
-            Open <ExternalLink className="h-3.5 w-3.5" />
+          <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">
+            Open <ArrowSquareOut className="h-4 w-4" weight="bold" />
           </a>
         )}
       </div>
 
       <div className="scrollbar-thin flex-1 overflow-y-auto">
-        <article className="px-4 py-5 sm:px-6">
+        <article className="px-5 py-6 sm:px-8">
           <div className="flex items-center gap-2.5 text-[13px]">
-            <PlatformIcon platform={s.platform} size={20} />
-            <span className="font-medium text-ink">{s.community ?? meta.label}</span>
-            <span className="text-faint">·</span>
+            <PlatformIcon platform={s.platform} size={28} className="rounded-full" />
+            <span className="font-bold text-ink">{s.community ?? meta.label}</span>
+            <span className="text-faint" aria-hidden>·</span>
             {s.author_url ? (
               <a href={s.author_url} target="_blank" rel="noopener noreferrer" className="truncate text-muted hover:text-ink hover:underline">
                 {s.author_name ?? s.author_handle}
@@ -177,32 +187,40 @@ export function SignalDetail({
             ) : (
               <span className="truncate text-muted">{s.author_name ?? s.author_handle ?? 'unknown'}</span>
             )}
-            <span className="text-faint">·</span>
+            <span className="text-faint" aria-hidden>·</span>
             <time className="shrink-0 text-muted" dateTime={s.posted_at ?? s.created_at} title={new Date(s.posted_at ?? s.created_at).toLocaleString()}>
               {timeAgo(s.posted_at ?? s.created_at)}
             </time>
           </div>
-          {s.title && <h2 className="mt-3 text-balance text-lg font-semibold leading-snug tracking-tight">{s.title}</h2>}
-          <p className={cn('whitespace-pre-line text-[14px] leading-relaxed text-ink/90', s.title ? 'mt-2' : 'mt-3')}>{s.content}</p>
+          {s.title && (
+            <h2 className="mt-4 font-display text-[24px] font-extrabold leading-[1.1] tracking-[-0.025em] text-balance">
+              <HighlightText text={s.title} terms={s.matched_keywords} intent={s.intent} />
+            </h2>
+          )}
+          <p className={cn('whitespace-pre-line text-[15px] leading-[1.65] text-ink/90', s.title ? 'mt-3' : 'mt-4')}>
+            <HighlightText text={s.content} terms={s.matched_keywords} intent={s.intent} max={6} />
+          </p>
           {engagement.length > 0 && (
-            <div className="mt-3 flex gap-4 text-2xs text-muted">
+            <div className="mt-4 flex gap-4 text-xs font-semibold text-muted">
               {engagement.map((e) => (
                 <span key={e.label} className="inline-flex items-center gap-1" title={e.label}>
-                  <e.icon className="h-3 w-3" /> {e.value}
+                  <e.icon className="h-3.5 w-3.5" weight="bold" /> {e.value}
                 </span>
               ))}
             </div>
           )}
 
-          <div className="mt-5 flex gap-4 rounded-xl border border-line bg-subtle/50 p-4">
-            <ScoreRing score={s.score} size={48} />
+          <div className="mt-6 flex gap-4 rounded-[20px] bg-canvas p-4 ring-1 ring-inset ring-ink/[0.05]">
+            <ScoreRing score={s.score} size={64} />
             <div className="min-w-0">
-              <p className="text-[13px] font-semibold">{s.intent ? INTENT_LABEL[s.intent] : 'Not scored'}</p>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{s.score_reason ?? 'No reasoning available.'}</p>
+              <p className="text-2xs font-bold uppercase tracking-[0.1em] text-faint">Why it scored this way</p>
+              <div className="mt-1.5">{s.intent ? <IntentChip intent={s.intent} /> : <span className="text-[13px] font-semibold">Not scored</span>}</div>
+              <p className="mt-2 text-[14px] leading-relaxed text-ink/85">{s.score_reason ?? 'No reasoning available.'}</p>
               {s.matched_keywords.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                  <span className="text-2xs font-semibold text-muted">Matched</span>
                   {s.matched_keywords.map((k) => (
-                    <span key={k} className="rounded-md bg-panel px-1.5 py-0.5 text-2xs font-medium text-muted ring-1 ring-line">
+                    <span key={k} className="rounded-full bg-panel px-2 py-0.5 text-2xs font-semibold text-ink ring-1 ring-ink/10">
                       {k}
                     </span>
                   ))}
@@ -212,15 +230,13 @@ export function SignalDetail({
           </div>
         </article>
 
-        <section className="border-t border-line px-4 py-5 sm:px-6" aria-label="Reply composer">
+        <section className="mx-3 mb-3 rounded-[22px] bg-subtle/70 px-4 py-5 sm:mx-5 sm:px-5" aria-label="Reply composer">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
-              <Sparkles className="h-3.5 w-3.5 text-accent" /> Reply
-            </h3>
+            <h3 className="font-display text-lg font-extrabold tracking-[-0.02em]">Your reply</h3>
             <Segmented size="xs" value={tone} onChange={setTone} options={TONES.map((t) => ({ value: t, label: TONE_LABELS[t].label }))} />
           </div>
           <Input
-            className="mt-3 h-8 text-[13px]"
+            className="mt-3 h-10 text-[13px]"
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
             maxLength={300}
@@ -229,7 +245,7 @@ export function SignalDetail({
             onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), generate())}
           />
           {history === null ? (
-            <Skeleton className="mt-3 h-28 w-full" />
+            <Skeleton className="mt-3 h-28 w-full rounded-xl" />
           ) : draft || generating ? (
             <div className="relative mt-3">
               <Textarea
@@ -240,30 +256,30 @@ export function SignalDetail({
                 data-testid="draft-text"
                 className={cn('text-[14px]', generating && 'opacity-50')}
               />
-              <span className={cn('absolute bottom-2 right-3 text-2xs tabular-nums', over ? 'font-semibold text-danger' : 'text-faint')}>
+              <span className={cn('absolute bottom-2.5 right-3 rounded-full px-1.5 text-2xs font-semibold tabular-nums', over ? 'bg-danger-soft text-danger' : 'text-faint')}>
                 {draft.length}/{meta.replyLimit}
               </span>
             </div>
           ) : (
             <button
               onClick={generate}
-              className="mt-3 flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-line-strong px-4 py-7 text-center hover:border-accent hover:bg-accent-soft/40"
+              className="group mt-3 flex w-full flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-ink/15 bg-panel px-4 py-7 text-center transition-colors hover:border-ink hover:bg-lemon-soft"
             >
-              <Sparkles className="h-5 w-5 text-accent" />
-              <span className="text-[13px] font-medium">Draft a reply</span>
-              <span className="text-2xs text-muted">
+              <MagicWand className="h-6 w-6" weight="duotone" />
+              <span className="text-sm font-bold">Draft a reply</span>
+              <span className="text-xs text-muted">
                 Written for {meta.label}, in your offer&apos;s voice. Press <Kbd>D</Kbd>
               </span>
             </button>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button onClick={generate} loading={generating} variant={draft ? 'secondary' : 'accent'} size="sm" data-testid="generate-draft">
-              <Sparkles className="h-3.5 w-3.5" /> {draft ? 'Rewrite' : 'Generate'}
+            <Button onClick={generate} loading={generating} variant={draft ? 'secondary' : 'lemon'} size="sm" data-testid="generate-draft">
+              {!generating && <MagicWand className="h-4 w-4" weight="bold" />} {draft ? 'Rewrite' : 'Generate'}
             </Button>
             {draft && (
               <>
                 <Button size="sm" onClick={() => copy(true)} disabled={!s.url}>
-                  <Copy className="h-3.5 w-3.5" /> Copy &amp; open thread
+                  <Copy className="h-4 w-4" weight="bold" /> Copy &amp; open thread
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => copy(false)}>
                   Copy
@@ -274,7 +290,7 @@ export function SignalDetail({
               <Menu>
                 <MenuTrigger asChild>
                   <Button size="sm" variant="ghost" className="ml-auto">
-                    <History className="h-3.5 w-3.5" /> {history.length}
+                    <ClockCounterClockwise className="h-4 w-4" weight="bold" /> {history.length}
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end" className="w-80">
@@ -292,18 +308,18 @@ export function SignalDetail({
             )}
           </div>
           {copied && !['replied', 'conversation', 'won', 'lost'].includes(s.status) && (
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-hot/25 bg-hot-soft/60 px-3 py-2.5 animate-slide-up">
-              <span className="text-[13px] text-ink">Posted it? Track it in your pipeline.</span>
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-lemon px-4 py-3 animate-slide-up">
+              <span className="text-[13px] font-semibold text-ink">Posted it? Track it in your pipeline.</span>
               <Button size="xs" onClick={() => onStatus(s.id, 'replied')}>
-                <Check className="h-3.5 w-3.5" /> Mark replied
+                <Check className="h-3.5 w-3.5" weight="bold" /> Mark replied
               </Button>
             </div>
           )}
-          <p className="mt-3 text-2xs text-faint">{meta.replyGuidance.split('.')[0]}. Always review before posting.</p>
+          <p className="mt-3 text-xs text-muted">{meta.replyGuidance.split('.')[0]}. You post it yourself, always.</p>
         </section>
 
-        <section className="border-t border-line px-4 py-5 sm:px-6">
-          <label htmlFor="notes" className="text-[13px] font-semibold">
+        <section className="px-5 pb-8 pt-3 sm:px-8">
+          <label htmlFor="notes" className="text-[13px] font-bold">
             Notes
           </label>
           <Textarea id="notes" rows={3} className="mt-2 text-[13px]" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={persistNotes} placeholder="Private to your workspace. Saved when you click away." maxLength={5000} />

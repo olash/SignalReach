@@ -2,18 +2,20 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowDownWideNarrow, Bookmark, Check, ChevronDown, Inbox, Loader2, Radar, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { ArrowsClockwise, BookmarkSimple, CaretDown, Check, Archive, MagnifyingGlass, Rows, SortDescending, SquaresFour, Tray, WaveTriangle, X } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
 import { PlatformIcon } from '@/components/platform-icon';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/components/ui/menu';
-import { EmptyState, Kbd, Segmented } from '@/components/ui/misc';
+import { MarkerNote } from '@/components/brand/scribbles';
+import { Masonry } from '@/components/ui/masonry';
+import { EmptyState, Kbd, Segmented, Spinner } from '@/components/ui/misc';
 import { setSignalStatus } from '@/lib/actions/signals';
 import { PLATFORMS, PLATFORM_META, type Platform } from '@/lib/platforms';
 import { ago, cn, timeUntil } from '@/lib/utils';
 import { SignalDetail } from './signal-detail';
-import { SignalRow } from './signal-row';
+import { SignalCard, SignalRow } from './signal-row';
 import { VIEW_STATUSES, type InboxSignal, type InboxView, type InboxWorkspace, type ScanRunInfo, type SignalStatus } from './types';
 import { useScan } from './use-scan';
 
@@ -55,6 +57,17 @@ export function InboxScreen({
   const [search, setSearch] = useState(filters.q);
   const [draftRequest, setDraftRequest] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const [layout, setLayout] = useState<'list' | 'board'>('list');
+  useEffect(() => {
+    const saved = window.localStorage.getItem('sr-inbox-layout');
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read a client-only preference after hydration
+    if (saved === 'board') setLayout('board');
+  }, []);
+  const changeLayout = useCallback((l: 'list' | 'board') => {
+    setLayout(l);
+    setMobileDetail(false);
+    window.localStorage.setItem('sr-inbox-layout', l);
+  }, []);
   const { run, scanning, scan } = useScan(workspace.id, latestRun);
 
   // Server refreshes (after an action revalidates) replace the optimistic list.
@@ -165,7 +178,7 @@ export function InboxScreen({
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (document.querySelector('[role="menu"], [role="dialog"]:not([data-inbox-sheet])')) return;
       if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) {
         if (e.key === 'Escape') t.blur();
         return;
@@ -206,6 +219,7 @@ export function InboxScreen({
           break;
         case 'Escape':
           setChecked(new Set());
+          setMobileDetail(false);
           break;
         default:
           return;
@@ -236,23 +250,35 @@ export function InboxScreen({
   };
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] flex-col lg:h-screen">
+    <div className="flex h-[calc(100vh-3.5rem)] flex-col lg:h-screen">
       <PageHeader
+        className="pb-4"
         title="Inbox"
         description={
           <span className="inline-flex items-center gap-1.5" data-testid="scan-status">
-            {scanning && <Loader2 className="h-3 w-3 animate-spin" />}
+            {scanning ? <Spinner className="h-3.5 w-3.5 text-ink" /> : <span aria-hidden className="h-2 w-2 rounded-full bg-success" />}
             {status}
           </span>
         }
         actions={
-          <Button variant="secondary" size="sm" onClick={scan} loading={scanning} disabled={!hasKeywords} data-testid="scan-now">
-            {!scanning && <RefreshCw className="h-3.5 w-3.5" />} Scan now
-          </Button>
+          <>
+            <Segmented
+              label="Layout"
+              value={layout}
+              onChange={changeLayout}
+              options={[
+                { value: 'list', label: <><Rows className="h-4 w-4" weight="bold" /><span className="sr-only sm:not-sr-only">List</span></> },
+                { value: 'board', label: <><SquaresFour className="h-4 w-4" weight="bold" /><span className="sr-only sm:not-sr-only">Board</span></> },
+              ]}
+            />
+            <Button variant="primary" size="sm" onClick={scan} loading={scanning} disabled={!hasKeywords} data-testid="scan-now">
+              {!scanning && <ArrowsClockwise className="h-4 w-4" weight="bold" />} Scan now
+            </Button>
+          </>
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-3 sm:px-8">
         <Segmented
           value={filters.view}
           onChange={(v) => setParams({ view: v, low: null })}
@@ -267,19 +293,19 @@ export function InboxScreen({
         <Menu>
           <MenuTrigger asChild>
             <Button variant="ghost" size="sm" data-testid="platform-filter">
-              {filters.platform ? <PlatformIcon platform={filters.platform} size={14} /> : null}
+              {filters.platform ? <PlatformIcon platform={filters.platform} size={16} className="rounded-full" /> : null}
               {filters.platform ? PLATFORM_META[filters.platform].short : 'All platforms'}
-              <ChevronDown className="h-3.5 w-3.5 text-faint" />
+              <CaretDown className="h-3.5 w-3.5" weight="bold" />
             </Button>
           </MenuTrigger>
           <MenuContent>
             <MenuItem onSelect={() => setParams({ platform: null })}>
-              All platforms {!filters.platform && <Check className="ml-auto h-3.5 w-3.5" />}
+              All platforms {!filters.platform && <Check className="ml-auto" weight="bold" />}
             </MenuItem>
             {PLATFORMS.map((p) => (
               <MenuItem key={p} onSelect={() => setParams({ platform: p })}>
-                <PlatformIcon platform={p} size={14} /> {PLATFORM_META[p].label}
-                {filters.platform === p && <Check className="ml-auto h-3.5 w-3.5" />}
+                <PlatformIcon platform={p} size={18} className="rounded-full" /> {PLATFORM_META[p].label}
+                {filters.platform === p && <Check className="ml-auto" weight="bold" />}
               </MenuItem>
             ))}
           </MenuContent>
@@ -287,64 +313,100 @@ export function InboxScreen({
         <Menu>
           <MenuTrigger asChild>
             <Button variant="ghost" size="sm">
-              <ArrowDownWideNarrow className="h-3.5 w-3.5" /> {filters.sort === 'score' ? 'Highest intent' : 'Most recent'}
+              <SortDescending className="h-4 w-4" weight="bold" /> {filters.sort === 'score' ? 'Highest intent' : 'Most recent'}
             </Button>
           </MenuTrigger>
           <MenuContent>
             <MenuLabel>Sort by</MenuLabel>
-            <MenuItem onSelect={() => setParams({ sort: 'score' })}>Highest intent {filters.sort === 'score' && <Check className="ml-auto h-3.5 w-3.5" />}</MenuItem>
-            <MenuItem onSelect={() => setParams({ sort: 'recent' })}>Most recent {filters.sort === 'recent' && <Check className="ml-auto h-3.5 w-3.5" />}</MenuItem>
+            <MenuItem onSelect={() => setParams({ sort: 'score' })}>Highest intent {filters.sort === 'score' && <Check className="ml-auto" weight="bold" />}</MenuItem>
+            <MenuItem onSelect={() => setParams({ sort: 'recent' })}>Most recent {filters.sort === 'recent' && <Check className="ml-auto" weight="bold" />}</MenuItem>
           </MenuContent>
         </Menu>
         <form
-          className="relative ml-auto w-full sm:w-56"
+          className="relative ml-auto w-full sm:w-64"
           onSubmit={(e) => {
             e.preventDefault();
             setParams({ q: search.trim() || null });
           }}
         >
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+          <MagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" weight="bold" />
           <input
             ref={searchRef}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search signals"
             aria-label="Search signals"
-            className="h-8 w-full rounded-md border border-line bg-panel pl-8 pr-8 text-[13px] placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
+            className="h-9 w-full rounded-full border border-ink/[0.1] bg-panel pl-10 pr-9 text-[13px] placeholder:text-faint hover:border-ink/25 focus:border-ink focus:outline-none focus:ring-4 focus:ring-lemon/70"
           />
           {filters.q ? (
-            <button type="button" onClick={() => (setSearch(''), setParams({ q: null }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-faint hover:text-ink" aria-label="Clear search">
-              <X className="h-3.5 w-3.5" />
+            <button type="button" onClick={() => (setSearch(''), setParams({ q: null }))} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full text-muted hover:text-ink" aria-label="Clear search">
+              <X className="h-3.5 w-3.5" weight="bold" />
             </button>
           ) : (
-            <Kbd className="absolute right-2 top-1/2 -translate-y-1/2">/</Kbd>
+            <Kbd className="absolute right-3 top-1/2 -translate-y-1/2">/</Kbd>
           )}
         </form>
       </div>
 
       {welcome && scanning && (
-        <div className="flex items-center gap-3 border-b border-accent/15 bg-accent-soft/60 px-5 py-2.5 text-[13px]">
-          <Sparkles className="h-4 w-4 text-accent" />
+        <div className="mx-4 mb-3 flex items-center gap-3 rounded-2xl bg-lemon px-4 py-3 text-[13px] sm:mx-8">
+          <Spinner className="h-4 w-4 text-ink" />
           <span>
-            <span className="font-medium">Your first scan is running.</span> Signals will appear here as they are scored. This usually takes under a minute.
+            <span className="font-bold">Your first scan is running.</span> Signals will appear here as they are scored. This usually takes under a minute.
           </span>
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,440px)_1fr]">
-        <div className={cn('flex min-h-0 flex-col border-line lg:border-r', mobileDetail && selected && 'hidden lg:flex')}>
+      {layout === 'board' ? (
+        <div className="relative min-h-0 flex-1">
+          <div className="scrollbar-thin h-full overflow-y-auto px-4 pb-10 pt-1 sm:px-8" data-testid="signal-board">
+            {items.length > 0 ? (
+              <Masonry
+                items={items}
+                minColumn={290}
+                render={(s) => <SignalCard key={s.id} signal={s} active={mobileDetail && s.id === selected?.id} onSelect={select} />}
+              />
+            ) : (
+              <EmptyState
+                className="py-20"
+                icon={<Tray weight="duotone" />}
+                title={filters.q || filters.platform ? 'No matches' : emptyCopy[filters.view].title}
+                description={filters.q || filters.platform ? 'Try clearing the search or platform filter.' : emptyCopy[filters.view].body}
+              />
+            )}
+          </div>
+          {mobileDetail && selected && (
+            <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Signal" data-inbox-sheet>
+              <div className="absolute inset-0 bg-ink/30 animate-fade-in" onClick={() => setMobileDetail(false)} />
+              <div className="absolute inset-y-0 right-0 w-full max-w-[680px] overflow-hidden bg-panel shadow-pop animate-slide-up sm:inset-y-2 sm:right-2 sm:rounded-[24px]">
+                <SignalDetail
+                  key={selected.id}
+                  signal={selected}
+                  defaultTone={workspace.replyTone}
+                  onStatus={(id, st) => changeStatus([id], st)}
+                  onBack={() => setMobileDetail(false)}
+                  draftRequest={draftRequest}
+                  sheet
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+      <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[minmax(360px,460px)_1fr] lg:gap-3 lg:px-3 lg:pb-3">
+        <div className={cn('flex min-h-0 flex-col', mobileDetail && selected && 'hidden lg:flex')}>
           {checked.size > 0 && (
-            <div className="flex items-center gap-2 border-b border-line bg-ink px-4 py-2 text-white animate-fade-in">
-              <span className="text-[13px] font-medium">{checked.size} selected</span>
+            <div className="mx-2 mb-1 flex items-center gap-1 rounded-full bg-ink py-1 pl-4 pr-1 text-white animate-slide-up">
+              <span className="text-[13px] font-bold">{checked.size} selected</span>
               <div className="flex-1" />
-              <button onClick={() => changeStatus([...checked], 'saved')} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-white/10">
-                <Bookmark className="h-3.5 w-3.5" /> Save
+              <button onClick={() => changeStatus([...checked], 'saved')} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-white/10">
+                <BookmarkSimple className="h-4 w-4" weight="bold" /> Save
               </button>
-              <button onClick={() => changeStatus([...checked], 'archived')} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-white/10">
-                <Archive className="h-3.5 w-3.5" /> Archive
+              <button onClick={() => changeStatus([...checked], 'archived')} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-white/10">
+                <Archive className="h-4 w-4" weight="bold" /> Archive
               </button>
-              <button onClick={() => setChecked(new Set())} className="rounded p-1 hover:bg-white/10" aria-label="Clear selection">
-                <X className="h-3.5 w-3.5" />
+              <button onClick={() => setChecked(new Set())} className="rounded-full p-2 hover:bg-white/10" aria-label="Clear selection">
+                <X className="h-3.5 w-3.5" weight="bold" />
               </button>
             </div>
           )}
@@ -356,7 +418,7 @@ export function InboxScreen({
               (!hasKeywords ? (
                 <EmptyState
                   className="py-16"
-                  icon={<Radar className="h-5 w-5" />}
+                  icon={<WaveTriangle weight="duotone" />}
                   title="Add keywords to start listening"
                   description="Tell SignalReach what phrases to look for and it will start scanning."
                   action={
@@ -366,13 +428,13 @@ export function InboxScreen({
                   }
                 />
               ) : scanning && run && !workspace.lastScanAt ? (
-                <div className="space-y-px p-4" aria-busy>
+                <div className="space-y-2 p-3" aria-busy>
                   {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="flex gap-3 py-3">
-                      <div className="h-[18px] w-[18px] animate-pulse rounded bg-subtle" />
+                    <div key={i} className="flex gap-3 rounded-2xl bg-panel/70 p-3.5">
+                      <div className="h-6 w-6 animate-pulse rounded-full bg-ink/[0.07]" />
                       <div className="flex-1 space-y-2">
-                        <div className="h-3 w-4/5 animate-pulse rounded bg-subtle" />
-                        <div className="h-2.5 w-2/5 animate-pulse rounded bg-subtle" />
+                        <div className="h-3 w-2/5 animate-pulse rounded-full bg-ink/[0.07]" />
+                        <div className="h-3 w-4/5 animate-pulse rounded-full bg-ink/[0.07]" />
                       </div>
                     </div>
                   ))}
@@ -380,7 +442,7 @@ export function InboxScreen({
               ) : (
                 <EmptyState
                   className="py-16"
-                  icon={<Inbox className="h-5 w-5" />}
+                  icon={<Tray weight="duotone" />}
                   title={filters.q || filters.platform ? 'No matches' : emptyCopy[filters.view].title}
                   description={filters.q || filters.platform ? 'Try clearing the search or platform filter.' : emptyCopy[filters.view].body}
                 />
@@ -388,7 +450,7 @@ export function InboxScreen({
             {filters.view === 'new' && counts.low > 0 && (
               <button
                 onClick={() => setParams({ low: filters.showLow ? null : '1' })}
-                className="w-full px-4 py-3 text-center text-2xs font-medium text-muted hover:bg-subtle hover:text-ink"
+                className="mx-auto my-2 block rounded-full px-4 py-2 text-center text-xs font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink"
                 data-testid="toggle-low"
               >
                 {filters.showLow ? `Hide ${counts.low} below your ${workspace.minScore}+ threshold` : `Show ${counts.low} lower-intent signal${counts.low === 1 ? '' : 's'} (below ${workspace.minScore})`}
@@ -396,7 +458,7 @@ export function InboxScreen({
             )}
           </div>
           {items.length > 0 && (
-            <div className="hidden items-center gap-3 border-t border-line px-4 py-2 text-2xs text-faint lg:flex">
+            <div className="hidden items-center gap-3 px-4 py-2.5 text-2xs text-muted lg:flex">
               <span><Kbd>J</Kbd> <Kbd>K</Kbd> move</span>
               <span><Kbd>S</Kbd> save</span>
               <span><Kbd>E</Kbd> archive</span>
@@ -405,7 +467,7 @@ export function InboxScreen({
             </div>
           )}
         </div>
-        <div className={cn('min-h-0 bg-panel', mobileDetail && selected ? 'block' : 'hidden lg:block')}>
+        <div className={cn('min-h-0 bg-panel lg:overflow-hidden lg:rounded-[24px] lg:shadow-card lg:ring-1 lg:ring-ink/[0.07]', mobileDetail && selected ? 'block' : 'hidden lg:block')}>
           {selected ? (
             <SignalDetail
               key={selected.id}
@@ -416,10 +478,14 @@ export function InboxScreen({
               draftRequest={draftRequest}
             />
           ) : (
-            <EmptyState className="h-full" icon={<Inbox className="h-5 w-5" />} title="Select a signal" description="Pick a post on the left to read it and draft a reply." />
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+              <MarkerNote rotate={-3}>pick a conversation</MarkerNote>
+              <p className="max-w-xs text-[13px] text-muted">Read it in full, see why it scored the way it did, and draft a reply.</p>
+            </div>
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
