@@ -38,8 +38,10 @@ export async function proxy(request: NextRequest) {
   }
   if (user && AUTH_PAGES.includes(path)) {
     const app = request.nextUrl.clone();
-    app.pathname = '/app';
-    app.search = '';
+    // Signed-in people who pick a paid plan on the pricing page go straight to Billing.
+    const plan = request.nextUrl.searchParams.get('plan');
+    app.pathname = plan === 'pro' || plan === 'agency' ? '/app/billing' : '/app';
+    app.search = plan === 'pro' || plan === 'agency' ? `?plan=${plan}` : '';
     return NextResponse.redirect(app);
   }
   return response;

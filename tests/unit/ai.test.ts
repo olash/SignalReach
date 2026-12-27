@@ -82,6 +82,18 @@ describe('heuristic scoring', () => {
   it('labels hiring posts', () => {
     expect(heuristicScore(post("We're hiring a freelancer for a 3-month contract")).intent).toBe('hiring');
   });
+  it('keeps buyer-sounding posts about something else below the inbox threshold', () => {
+    const offer = {
+      persona: 'freelancer' as const,
+      offerSummary: 'I build fast marketing websites and web apps for early-stage startups.',
+      idealCustomer: 'Seed-stage founders without a designer or front-end developer.',
+    };
+    const offTopic = heuristicScore(post('Can anyone recommend a general contractor? Looking for someone to redo our kitchen, budget is flexible.'), offer);
+    const onTopic = heuristicScore(post('Looking for a freelance developer to rebuild our marketing website before launch. Budget around $3k.'), offer);
+    expect(offTopic.score).toBeLessThan(50);
+    expect(offTopic.reason).toMatch(/nothing you offer/);
+    expect(onTopic.score).toBeGreaterThanOrEqual(75);
+  });
 });
 
 describe('AI facade', () => {

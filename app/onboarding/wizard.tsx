@@ -307,10 +307,10 @@ export function OnboardingWizard({
                         {meta.beta && <span className="rounded-full bg-lilac px-1.5 text-2xs font-bold">beta</span>}
                       </span>
                       <span className="block text-xs text-muted">
-                        {locked ? 'Available on Pro and Agency' : unavailable ? 'Not connected on this server yet' : p === 'reddit' ? 'Subreddit posts and comments' : p === 'twitter' ? 'Latest posts and replies' : p === 'linkedin' ? 'Public posts' : p === 'hackernews' ? 'Stories, Ask HN and comments' : 'Public posts'}
+                        {unavailable ? 'Coming soon' : locked ? 'Available on Pro and Agency' : p === 'reddit' ? 'Subreddit posts and comments' : p === 'twitter' ? 'Latest posts and replies' : p === 'linkedin' ? 'Public posts' : p === 'hackernews' ? 'Stories, Ask HN and comments' : 'Public posts'}
                       </span>
                     </span>
-                    {locked ? (
+                    {locked && !unavailable ? (
                       <Lock className="h-4 w-4 text-muted" weight="bold" />
                     ) : (
                       <input

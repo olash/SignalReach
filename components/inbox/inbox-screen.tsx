@@ -249,6 +249,17 @@ export function InboxScreen({
     archived: { title: 'Archive is empty', body: 'Press E to archive signals you are not interested in.' },
   };
 
+  const lowToggle =
+    filters.view === 'new' && counts.low > 0 ? (
+      <button
+        onClick={() => setParams({ low: filters.showLow ? null : '1' })}
+        className="mx-auto my-2 block rounded-full px-4 py-2 text-center text-xs font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink"
+        data-testid="toggle-low"
+      >
+        {filters.showLow ? `Hide ${counts.low} below your ${workspace.minScore}+ threshold` : `Show ${counts.low} lower-intent signal${counts.low === 1 ? '' : 's'} (below ${workspace.minScore})`}
+      </button>
+    ) : null;
+
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col lg:h-screen">
       <PageHeader
@@ -374,6 +385,7 @@ export function InboxScreen({
                 description={filters.q || filters.platform ? 'Try clearing the search or platform filter.' : emptyCopy[filters.view].body}
               />
             )}
+            {lowToggle}
           </div>
           {mobileDetail && selected && (
             <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Signal" data-inbox-sheet>
@@ -447,15 +459,7 @@ export function InboxScreen({
                   description={filters.q || filters.platform ? 'Try clearing the search or platform filter.' : emptyCopy[filters.view].body}
                 />
               ))}
-            {filters.view === 'new' && counts.low > 0 && (
-              <button
-                onClick={() => setParams({ low: filters.showLow ? null : '1' })}
-                className="mx-auto my-2 block rounded-full px-4 py-2 text-center text-xs font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink"
-                data-testid="toggle-low"
-              >
-                {filters.showLow ? `Hide ${counts.low} below your ${workspace.minScore}+ threshold` : `Show ${counts.low} lower-intent signal${counts.low === 1 ? '' : 's'} (below ${workspace.minScore})`}
-              </button>
-            )}
+            {lowToggle}
           </div>
           {items.length > 0 && (
             <div className="hidden items-center gap-3 px-4 py-2.5 text-2xs text-muted lg:flex">

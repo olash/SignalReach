@@ -23,7 +23,33 @@ const NEGATIVE: RegExp[] = [
   /\b(hot take|overrated|not selling anything|nerding out)\b/i,
 ];
 
-export function heuristicScore(post: PostToScore): ScoreResult {
+// Words too common to say anything about relevance ("we build fast tools for small teams").
+const STOP = new Set(
+  ('about after also and any are around because been best better build built business can company could does doing done each easy even every fast from '
+  + 'get good great have help helps into just know like make makes making many more most much need needs new only other our out over people really '
+  + 'simple small some stage start still such team teams than that the their them then there these they thing things this those time tool tools very '
+  + 'want what when where which while who why will with without work works would year years you your early include included includes').split(' '),
+);
+
+function stem(word: string): string {
+  return word.length > 4 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
+
+function words(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z][a-z0-9+.#-]*[a-z0-9+#]|[a-z]/g) ?? []).map(stem);
+}
+
+/** The distinctive words of an offer: what you sell, who for, which problems and competitors. */
+export function offerTerms(offer: OfferProfile): Set<string> {
+  const text = [offer.productName, offer.offerSummary, offer.idealCustomer, ...(offer.painPoints ?? []), ...(offer.competitors ?? [])].filter(Boolean).join(' ');
+  return new Set(words(text).filter((w) => w.length >= 4 && !STOP.has(w)));
+}
+
+/**
+ * Pass the offer to judge relevance as well as intent. Without it (demo mode, whose sample posts
+ * are invented around the keyword) only the intent rules apply.
+ */
+export function heuristicScore(post: PostToScore, offer?: OfferProfile): ScoreResult {
   const text = `${post.title ?? ''}\n${post.content}`;
   let score = 22;
   const intents = new Map<Intent, number>();
@@ -35,13 +61,27 @@ export function heuristicScore(post: PostToScore): ScoreResult {
   }
   const negative = NEGATIVE.some((re) => re.test(text));
   if (negative) score = Math.min(score, 12);
+  // Relevance: a post can sound like a buyer and still have nothing to do with what you sell.
+  const terms = offer ? offerTerms(offer) : null;
+  let offTopic = false;
+  if (terms && terms.size >= 3 && !negative) {
+    const postWords = new Set(words(text));
+    const overlap = [...terms].filter((t) => postWords.has(t)).length;
+    if (overlap === 0) {
+      offTopic = true;
+      score = Math.min(score, 45);
+    } else if (overlap === 1) score = Math.min(score, 72);
+    else score += overlap >= 3 ? 12 : 6;
+  }
   score = Math.max(0, Math.min(98, score));
   const intent: Intent = negative
     ? 'other'
     : ([...intents.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'other');
   const reason = negative
     ? 'Author appears to be promoting or offering something, not looking to buy.'
-    : score >= 80
+    : offTopic
+      ? 'Matches your keywords but mentions nothing you offer.'
+      : score >= 80
       ? 'Explicitly asking for a solution, with clear buying signals.'
       : score >= 60
         ? 'Describes a relevant problem and is open to options.'

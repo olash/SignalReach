@@ -47,8 +47,10 @@ export async function scorePosts(
 ): Promise<{ results: Map<string, ScoreResult>; usedFallback: boolean }> {
   const results = new Map<string, ScoreResult>();
   if (posts.length === 0) return { results, usedFallback: false };
+  // Demo posts are invented around the keyword, so only real posts get the relevance check.
+  const relevanceOffer = env.demoMode() ? undefined : offer;
   if (aiMode() === 'heuristic') {
-    for (const p of posts) results.set(p.id, heuristicScore(p));
+    for (const p of posts) results.set(p.id, heuristicScore(p, relevanceOffer));
     return { results, usedFallback: false };
   }
   let usedFallback = false;
@@ -73,13 +75,13 @@ export async function scorePosts(
         if (r) results.set(p.id, { ...r, id: p.id });
         else {
           usedFallback = true;
-          results.set(p.id, heuristicScore(p));
+          results.set(p.id, heuristicScore(p, relevanceOffer));
         }
       });
     } catch (err) {
       console.error('[ai] scoring batch failed, using heuristics:', (err as Error).message);
       usedFallback = true;
-      for (const p of batch) results.set(p.id, heuristicScore(p));
+      for (const p of batch) results.set(p.id, heuristicScore(p, relevanceOffer));
     }
   });
   return { results, usedFallback };

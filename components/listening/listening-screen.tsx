@@ -252,9 +252,9 @@ export function ListeningScreen({
                         {PLATFORM_META[p].label}
                         {PLATFORM_META[p].beta && <Badge tone="lilac">beta</Badge>}
                       </p>
-                      {(locked || unavailable) && <p className="text-xs text-muted">{locked ? 'Pro and Agency' : 'Not connected on this server'}</p>}
+                      {(locked || unavailable) && <p className="text-xs text-muted">{unavailable ? 'Coming soon' : 'Pro and Agency'}</p>}
                     </div>
-                    {locked ? (
+                    {locked && !unavailable ? (
                       <Link href="/app/billing" aria-label="Upgrade to unlock" className="rounded-full p-1.5 hover:bg-ink/[0.06]">
                         <Lock className="h-4 w-4 text-muted" weight="bold" />
                       </Link>

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
 
-export function LoginForm({ next, linkError }: { next?: string; linkError?: boolean }) {
+export function LoginForm({ next, linkError, confirmed }: { next?: string; linkError?: boolean; confirmed?: boolean }) {
   const router = useRouter();
   const dest = safeNext(next);
   const [email, setEmail] = useState('');
@@ -80,6 +80,11 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
           >
             <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
+          {confirmed && !error && (
+            <p role="status" className="rounded-xl bg-mint px-3.5 py-2.5 text-[13px] font-medium text-ink">
+              Your email is confirmed. Sign in to continue.
+            </p>
+          )}
           {error && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger">
               {error}

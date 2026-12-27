@@ -82,7 +82,7 @@ export function SettingsScreen({
               ...(isOwner ? [['danger', 'Delete workspace']] : []),
             ].map(([id, label]) => (
               <li key={id}>
-                <a href={`#${id}`} className="block rounded-full px-3.5 py-2 text-muted transition-colors hover:bg-ink/[0.05] hover:text-ink">
+                <a href={`#section-${id}`} className="block rounded-full px-3.5 py-2 text-muted transition-colors hover:bg-ink/[0.05] hover:text-ink">
                   {label}
                 </a>
               </li>
@@ -92,7 +92,7 @@ export function SettingsScreen({
         <div className="min-w-0 space-y-4">
           {!isAdmin && <p className="rounded-2xl bg-lemon-soft px-4 py-3 text-[13px] font-medium text-ink">Only workspace admins can change these settings.</p>}
 
-          <Card id="offer" className="scroll-mt-6">
+          <Card id="section-offer" className="scroll-mt-6">
             <CardHeader title="Offer profile" description="The AI uses this to score posts and write replies. Be specific." />
             <CardBody className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -155,7 +155,7 @@ export function SettingsScreen({
             )}
           </Card>
 
-          <Card id="reply" className="scroll-mt-6">
+          <Card id="section-reply" className="scroll-mt-6">
             <CardHeader title="Reply style" description="Defaults for AI drafts. You can change tone per reply." />
             <CardBody className="space-y-4">
               <div>
@@ -176,7 +176,7 @@ export function SettingsScreen({
             )}
           </Card>
 
-          <Card id="notifications" className="scroll-mt-6">
+          <Card id="section-notifications" className="scroll-mt-6">
             <CardHeader
               title="Notifications"
               description="Get hot leads the moment they're found."
@@ -248,7 +248,7 @@ export function SettingsScreen({
             )}
           </Card>
 
-          <Card id="team" className="scroll-mt-6">
+          <Card id="section-team" className="scroll-mt-6">
             <CardHeader
               title="Team"
               description={limits.seats > 1 ? `${seatsUsed} of ${limits.seats} seats used.` : 'Invite teammates and clients on the Agency plan.'}
@@ -329,7 +329,7 @@ export function SettingsScreen({
           </Card>
 
           {isOwner && (
-            <Card id="danger" className="scroll-mt-6 border-danger/25">
+            <Card id="section-danger" className="scroll-mt-6 border-danger/25">
               <CardHeader title="Delete workspace" description="Permanently deletes this workspace, its keywords, signals and drafts. This can't be undone." />
               <CardFooter className="bg-danger-soft/50">
                 <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>

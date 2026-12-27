@@ -159,7 +159,7 @@ export function BillingScreen({
               )
             }
           />
-          {!billingConfigured && <p className="mt-3 text-center text-xs text-muted">Billing isn&apos;t configured on this deployment yet (set the Lemon Squeezy environment variables).</p>}
+          {!billingConfigured && <p className="mt-3 text-center text-xs text-muted">Upgrades aren&apos;t open yet. Everything on Free keeps working in the meantime.</p>}
         </div>
       </div>
     </div>

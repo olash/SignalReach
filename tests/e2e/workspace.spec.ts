@@ -13,6 +13,10 @@ test('onboarding creates a workspace and the first scan fills the inbox', async 
   const scores = await page.locator('[data-signal-id] [title="Intent score (0–100)"]').allInnerTexts();
   const nums = scores.map((s) => Number(s.replace(/\D/g, '')));
   expect(nums).toEqual([...nums].sort((a, b) => b - a));
+  // Lower-intent posts stay reachable from the board layout too.
+  await page.getByRole('tab', { name: /Board/ }).click();
+  await expect(page.getByTestId('toggle-low')).toBeVisible();
+  await page.getByRole('tab', { name: /List/ }).click();
 });
 
 test('triage with the keyboard, draft a reply and track it through the pipeline', async ({ page, context }) => {
