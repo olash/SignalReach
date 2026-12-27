@@ -122,7 +122,7 @@ export function ConvoCard({ c, className, compact = false }: { c: Convo; classNa
 function DraftCard() {
   return (
     <article className="rounded-card bg-ink p-4 text-white shadow-lift">
-      <p className="text-2xs font-bold uppercase tracking-[0.1em] text-white/60">Your draft · friendly</p>
+      <p className="text-xs font-semibold text-white/65">Your draft · friendly</p>
       <p className="mt-2.5 text-[14px] leading-[1.6] text-white/90">
         4% usually means people never reach the &ldquo;aha&rdquo; moment. I&rsquo;d cut setup to one step and show sample data first. I redid onboarding
         for two B2B tools this year and I&rsquo;m happy to share the teardown.
@@ -153,7 +153,7 @@ export function ConversationBoard() {
         </span>
       </div>
       <QuoteCard tone="lilac">
-        <p className="font-display text-[26px] font-extrabold leading-[1.02] tracking-[-0.03em]">
+        <p className="font-display text-[26px] font-extrabold leading-[1.02] tracking-[-0.022em]">
           5 networks.
           <br />1 inbox.
           <br />0 doomscrolling.
@@ -165,7 +165,7 @@ export function ConversationBoard() {
       <ConvoCard c={CONVOS[4]} />
       <ConvoCard c={CONVOS[2]} />
       <QuoteCard tone="mint">
-        <p className="text-2xs font-bold uppercase tracking-[0.1em] text-ink/70">Why it scored 94</p>
+        <p className="text-xs font-semibold text-ink/70">Why it scored 94</p>
         <p className="mt-2 text-[15px] font-semibold leading-snug">Explicit budget, a deadline and exactly the service you offer. Reply today.</p>
       </QuoteCard>
       <ConvoCard c={CONVOS[6]} />
@@ -173,7 +173,7 @@ export function ConversationBoard() {
       <ConvoCard c={CONVOS[5]} />
       <div className="hidden xl:block">
         <QuoteCard tone="peach">
-          <p className="font-display text-[22px] font-extrabold leading-[1.05] tracking-[-0.03em]">Noise filtered out today: job boards, self-promo, memes.</p>
+          <p className="font-display text-[22px] font-extrabold leading-[1.05] tracking-[-0.022em]">Noise filtered out today: job boards, self-promo, memes.</p>
         </QuoteCard>
       </div>
     </div>

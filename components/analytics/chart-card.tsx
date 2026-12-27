@@ -24,7 +24,7 @@ export function ChartCard({
     <figure className={cn('rounded-[24px] bg-panel shadow-card ring-1 ring-ink/[0.06]', className)}>
       <figcaption className="flex items-start justify-between gap-4 px-6 pt-5">
         <div className="min-w-0">
-          <h2 className="font-display text-[17px] font-extrabold tracking-[-0.02em]">{title}</h2>
+          <h2 className="font-display text-[17px] font-extrabold tracking-[-0.015em]">{title}</h2>
           {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
         </div>
         <button
@@ -56,7 +56,7 @@ export function DataTable({ head, rows }: { head: string[]; rows: (string | numb
   return (
     <table className="w-full text-[13px]">
       <thead>
-        <tr className="border-b border-ink/[0.08] text-left text-2xs uppercase tracking-[0.08em] text-muted">
+        <tr className="border-b border-ink/[0.08] text-left text-xs text-muted">
           {head.map((h, i) => (
             <th key={h} className={cn('py-2 font-bold', i > 0 && 'text-right')}>
               {h}

@@ -44,9 +44,9 @@ const config: Config = {
       },
       fontSize: {
         '2xs': ['0.6875rem', { lineHeight: '1rem' }],
-        'display-sm': ['clamp(1.75rem, 3.2vw, 2.25rem)', { lineHeight: '1.05', letterSpacing: '-0.03em' }],
-        'display-md': ['clamp(2.25rem, 5vw, 3.5rem)', { lineHeight: '1', letterSpacing: '-0.035em' }],
-        'display-lg': ['clamp(2.75rem, 7.4vw, 6.25rem)', { lineHeight: '0.95', letterSpacing: '-0.04em' }],
+        'display-sm': ['clamp(1.75rem, 3.2vw, 2.25rem)', { lineHeight: '1.05', letterSpacing: '-0.022em' }],
+        'display-md': ['clamp(2.25rem, 5vw, 3.5rem)', { lineHeight: '1', letterSpacing: '-0.027em' }],
+        'display-lg': ['clamp(2.75rem, 7.4vw, 6.25rem)', { lineHeight: '0.98', letterSpacing: '-0.03em' }],
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

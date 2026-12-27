@@ -20,7 +20,7 @@ export function AccountScreen({ name: initialName, email, hasPassword }: { name:
   return (
     <div>
       <PageHeader title="Account" />
-      <div className="mx-auto max-w-2xl space-y-4 px-4 pb-10 sm:px-8">
+      <div className="max-w-[760px] space-y-4 px-4 pb-10 sm:px-8">
         <Card>
           <CardHeader title="Profile" />
           <CardBody className="space-y-4">

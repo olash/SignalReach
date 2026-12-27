@@ -49,7 +49,7 @@ export function EmptyState({
           <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-ink text-white [&_svg]:h-6 [&_svg]:w-6">{icon}</div>
         </div>
       )}
-      <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-ink">{title}</h3>
+      <h3 className="font-display text-lg font-bold tracking-[-0.015em] text-ink">{title}</h3>
       {description && <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted text-pretty">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

@@ -110,7 +110,7 @@ export function ListeningScreen({
           </Button>
         }
       />
-      <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-10 sm:px-8 lg:grid-cols-[1fr_340px]">
+      <div className="grid max-w-6xl gap-4 px-4 pb-10 sm:px-8 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           <Card>
             <CardHeader

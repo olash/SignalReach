@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignalReach brand guidelines</title>
+<meta name="claude:search" content="Brand guidelines for SignalReach, a tool that finds people asking for what you sell on social platforms. Covers the highlighter idea, logo and clear space, colour palette with contrast ratios, typography, intent colours, voice and tone, icons, imagery, components and motion. Looks like a studio brand book: ink, warm off-white and bright lemon, with highlighter swipes and hand-written notes.">
+<style>
+@font-face{font-family:Mona;src:url(data:font/woff2;base64,{{MONA}}) format('woff2');font-weight:200 900;font-stretch:75% 125%;font-display:swap}
+@font-face{font-family:Figtree;src:url(data:font/woff2;base64,{{FIG}}) format('woff2');font-weight:300 900;font-display:swap}
+@font-face{font-family:Marker;src:url(data:font/woff2;base64,{{CAV}}) format('woff2');font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#F4F4F0,#141414);--ink:light-dark(#141414,#F4F4F0);--panel:light-dark(#FFFFFF,#1F1F1D);--muted:light-dark(#5F5E58,#B6B4AC);--line:light-dark(#E2E1DB,#33332F);--soft:light-dark(#ECEBE6,#262624)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.d{font-family:Mona,Figtree,sans-serif;font-stretch:112%;font-weight:800;letter-spacing:-.025em;line-height:1.02;margin:0}
+h1{font-size:clamp(40px,6vw,76px)}
+h2{font-size:clamp(32px,4.2vw,52px);max-width:18ch}
+h3{font-size:20px;letter-spacing:-.015em;line-height:1.15}
+p{margin:0}
+a{color:inherit}
+.band{padding-block:clamp(40px,6vw,96px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.lead{font-size:clamp(17px,1.6vw,20px);color:var(--muted);max-width:60ch;margin-top:18px}
+.muted{color:var(--muted)}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.card{background:var(--panel);border-radius:24px;padding:24px;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 7%,transparent)}
+.hd{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 40px;margin-bottom:36px}
+.hd p{max-width:52ch;color:var(--muted)}
+.hl{background:no-repeat 0 72%/100% 70% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M4 10 Q100 4 198 6 L194 34 Q100 36 2 38 Z' fill='%23FFE600'/%3E%3C/svg%3E");padding:0 .12em;margin:0 -.12em;-webkit-box-decoration-break:clone;box-decoration-break:clone;color:#141414}
+.hl.mint{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M4 10 Q100 4 198 6 L194 34 Q100 36 2 38 Z' fill='%2393EDB4'/%3E%3C/svg%3E")}
+.hl.sky{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M4 10 Q100 4 198 6 L194 34 Q100 36 2 38 Z' fill='%23A6D9FF'/%3E%3C/svg%3E")}
+.hl.lilac{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M4 10 Q100 4 198 6 L194 34 Q100 36 2 38 Z' fill='%23CDBDFF'/%3E%3C/svg%3E")}
+.hl.peach{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M4 10 Q100 4 198 6 L194 34 Q100 36 2 38 Z' fill='%23FFC07A'/%3E%3C/svg%3E")}
+.note{font-family:Marker,cursive;font-size:26px;line-height:1;display:inline-block;transform:rotate(-4deg)}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;color:#141414;white-space:nowrap}
+.scroll{display:flex;gap:6px;overflow-x:auto;padding:12px max(5vw,16px);border-block:1px solid var(--line);background:var(--bg);scrollbar-width:none}
+.scroll a{flex:none;text-decoration:none;font-weight:600;font-size:14px;padding:8px 14px;border-radius:999px}
+.scroll a:hover{background:var(--soft)}
+@media(min-width:900px){.scroll{position:sticky;top:0;z-index:5}}
+/* cover */
+.cover{display:grid;gap:40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:center}
+.lockup{height:clamp(34px,4vw,46px);width:auto;color:var(--ink);display:block}
+.stage{background:light-dark(#141414,#262624);color:#fff;border-radius:32px;padding:clamp(24px,4vw,48px);position:relative;min-height:440px;overflow:hidden}
+.stage .icon{width:min(46%,220px);display:block}
+.post{background:#fff;color:#141414;border-radius:22px;padding:18px 20px;box-shadow:0 24px 50px -20px rgba(0,0,0,.6);font-size:16px;line-height:1.5}
+.post .m{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800;flex:none}
+.score{margin-left:auto;background:#FFE600;border-radius:999px;padding:2px 10px;font-weight:800;font-size:14px;display:inline-flex;gap:5px;align-items:center}
+.score.w{background:#EDEDEA}
+.row .score{margin-left:0}
+.bars{display:inline-flex;gap:1.5px;align-items:end;height:10px}.bars i{width:2.5px;background:#141414;border-radius:1px}
+/* logo */
+.tile{border-radius:20px;display:grid;place-items:center;padding:36px 24px;min-height:180px}
+.tile svg{max-width:100%;height:auto}
+.cap{margin-top:12px;font-size:14px;color:var(--muted)}
+.dont{position:relative;background:#fff;color:#141414;border-radius:20px;padding:28px 20px 16px;display:grid;place-items:center;gap:14px;text-align:center;font-size:14px;font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 7%,transparent)}
+.dont .x{position:absolute;top:12px;right:12px;width:26px;height:26px;border-radius:50%;background:#CF3418;color:#fff;display:grid;place-items:center}
+.dont .x svg{width:14px;height:14px}
+/* colour */
+.sw{border-radius:22px;padding:18px;min-height:170px;display:flex;flex-direction:column;justify-content:space-between;color:#141414;border:0;text-align:left;font:inherit;cursor:pointer}
+.sw b{font-family:Mona,sans-serif;font-stretch:112%;font-size:22px;letter-spacing:-.02em}
+.sw span{font-size:14px;font-weight:600}
+.sw small{display:block;font-size:13px;opacity:.8;font-weight:500}
+.sw:focus-visible,.scroll a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.prop{display:flex;height:64px;border-radius:18px;overflow:hidden;margin-top:16px}
+.prop div{display:flex;align-items:end;padding:8px 12px;font-size:13px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+.tw{overflow-x:auto}
+/* type */
+.spec{border-top:1px solid var(--line);padding-block:28px;display:grid;gap:12px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:baseline}
+.spec .meta{font-size:14px;color:var(--muted)}
+/* voice */
+.say td:nth-child(2){font-weight:600}
+.say td:nth-child(3){color:var(--muted);text-decoration:line-through;text-decoration-color:#CF3418}
+/* components */
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font:700 15px Figtree,sans-serif;border:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.input{height:44px;border-radius:12px;border:1.5px solid #141414;padding:0 14px;display:flex;align-items:center;background:#fff;color:#5F5E58;box-shadow:0 0 0 4px rgba(255,230,0,.7);max-width:340px;font-size:15px}
+.ic{display:flex;flex-wrap:wrap;gap:18px 22px;align-items:center}
+.ic svg{width:28px;height:28px}
+.swipe{position:relative;font-family:Mona,sans-serif;font-stretch:112%;font-weight:800;font-size:clamp(28px,4vw,44px);letter-spacing:-.025em;line-height:1.1;display:inline-block}
+.swipe::before{content:"";position:absolute;left:-6px;right:-6px;bottom:6%;height:58%;background:#FFE600;border-radius:4px 10px 6px 12px;transform-origin:left;animation:draw 2.4s cubic-bezier(.2,.7,.2,1) infinite;z-index:0}
+.swipe span{position:relative;color:var(--ink)}
+@keyframes draw{0%{transform:scaleX(0)}25%,80%{transform:scaleX(1)}100%{transform:scaleX(1);opacity:0}}
+@media(prefers-reduced-motion:reduce){.swipe::before{animation:none}}
+.check{display:grid;gap:10px;padding:0;margin:0;list-style:none}
+.check li{display:flex;gap:10px}
+.check li::before{content:"";flex:none;width:18px;height:18px;margin-top:3px;border-radius:50%;background:#FFE600 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+.ink{background:light-dark(#141414,#0A0A09);color:#F4F4F0}
+.ink .muted,.ink .hd p{color:#B6B4AC}
+.lemon{background:#FFE600;color:#141414}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#141414;color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap cover">
+    <div>
+      {{LOCKUP_CURRENT}}
+      <h1 style="margin-top:clamp(40px,7vw,88px)">Brand guidelines</h1>
+      <p class="lead">SignalReach finds the one line in a conversation that matters: someone asking for exactly what you sell. The whole brand is that gesture, a bright marker swipe across a real sentence.</p>
+      <p class="muted" style="margin-top:22px;font-size:14px">Version 1 · logo files in <code>public/brand/</code> · tokens in <code>app/globals.css</code></p>
+    </div>
+    <div class="stage" aria-label="The app icon and an example post with its key line highlighted">
+      {{APPICON}}
+      <div class="post" style="position:absolute;right:clamp(16px,4vw,40px);bottom:clamp(64px,9vw,96px);width:min(78%,380px);transform:rotate(-3deg)">
+        <div class="m"><span class="dot" style="background:#FF4500">r</span>r/SaaS <span class="muted" style="font-weight:500">· 12m</span><span class="score"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>94</span></div>
+        <p style="margin-top:10px">Trial-to-paid is stuck at 4%. <span class="hl">Looking for a freelance designer to redo onboarding</span>, budget around $3k.</p>
+        <span class="chip" style="background:#FFE600;margin-top:10px">Ready to buy</span>
+      </div>
+      <span class="note" style="position:absolute;left:clamp(20px,4vw,48px);bottom:28px;color:#FFE600">the line that matters</span>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#idea">Idea</a><a href="#logo">Logo</a><a href="#colour">Colour</a><a href="#type">Type</a><a href="#intent">Intent colours</a><a href="#voice">Voice</a><a href="#imagery">Icons and imagery</a><a href="#components">Components</a><a href="#motion">Motion</a><a href="#access">Accessibility</a>
+</nav>
+
+<main>
+<section class="band" id="idea">
+  <div class="wrap">
+    <div class="hd"><h2>Less scrolling, more replying</h2><p>For freelancers, agencies and SaaS founders who sell what they know. SignalReach reads Reddit, X, LinkedIn, Hacker News and Bluesky, explains why each post matters and helps you write a reply you post yourself.</p></div>
+    <div class="grid g4">
+      {{TRAITS}}
+    </div>
+  </div>
+</section>
+
+<section class="band ink" id="logo">
+  <div class="wrap">
+    <div class="hd"><h2>A conversation, with the good bit pulled out</h2><p>The mark is a speech bubble crossed by a lemon highlighter that breaks out of its edge. The wordmark is lower case Mona Sans ExtraBold at 112% width, outlined so it never depends on a font.</p></div>
+    <div class="grid g2" style="align-items:stretch">
+      <div class="card" style="background:#1F1F1D;box-shadow:none">
+        <svg viewBox="-4 0 54 32" style="width:100%;height:auto;max-height:320px" role="img" aria-label="Mark construction: a bubble for the conversation and a swipe for the line that matters">
+          <defs><pattern id="g" width="2" height="2" patternUnits="userSpaceOnUse"><path d="M2 0H0V2" fill="none" stroke="#33332F" stroke-width=".06"/></pattern></defs>
+          <rect x="-4" y="0" width="54" height="32" fill="url(#g)"/>
+          <path d="{{BUBBLE}}" fill="#F4F4F0"/>
+          <path d="{{SWIPE}}" fill="#FFE600"/>
+          <path d="M31.7 10.1 L37 6" stroke="#FFE600" stroke-width=".18" fill="none"/><text x="37.3" y="5.6" fill="#FFE600" font-size="1.5" font-family="Figtree" font-weight="700">the line</text><text x="37.3" y="7.4" fill="#FFE600" font-size="1.5" font-family="Figtree" font-weight="700">that matters</text>
+          <path d="M5.7 26.5 L1 30" stroke="#B6B4AC" stroke-width=".18" fill="none"/><text x="-3.4" y="31.4" fill="#B6B4AC" font-size="1.5" font-family="Figtree" font-weight="700">a conversation</text>
+        </svg>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div><div class="tile" style="background:#F4F4F0;color:#141414">{{LOCKUP_INK}}</div><p class="cap">Lockup on canvas: the default</p></div>
+        <div><div class="tile" style="background:#2A2A27;color:#fff">{{LOCKUP_PAPER}}</div><p class="cap">Inverse on ink</p></div>
+        <div><div class="tile" style="background:#FFE600;color:#141414">{{WORDMARK_INK}}</div><p class="cap">On lemon: wordmark alone</p></div>
+        <div><div class="tile" style="background:#F4F4F0">{{APPICON_SMALL}}</div><p class="cap">App icon and favicon</p></div>
+      </div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card" style="background:#1F1F1D;box-shadow:none"><h3>Clear space</h3><p class="muted" style="margin-top:8px">Keep the height of the swipe, about a third of the bubble, clear on every side.</p>
+        <svg viewBox="0 0 200 70" style="width:100%;margin-top:16px" aria-hidden="true"><rect x="2" y="2" width="196" height="66" rx="6" fill="none" stroke="#FFE600" stroke-dasharray="3 3"/><g transform="translate(18 14)">{{LOCKUP_INNER_PAPER_SMALL}}</g></svg></div>
+      <div class="card" style="background:#1F1F1D;box-shadow:none"><h3>Minimum size</h3><p class="muted" style="margin-top:8px">Mark 16px. Lockup 96px wide. Wordmark 72px wide. Smaller than that, use the app icon.</p>
+        <div class="row" style="margin-top:22px;color:#fff;gap:22px">{{MARK_16}}<span style="width:96px;display:block">{{LOCKUP_PAPER_96}}</span></div></div>
+      <div class="card" style="background:#1F1F1D;box-shadow:none"><h3>Files</h3><p class="muted" style="margin-top:8px">lockup, wordmark and mark, each with an inverse, plus app-icon. All SVG, all outlined.</p><p style="margin-top:14px;font-size:14px"><code>public/brand/*.svg</code><br><code>app/icon.svg</code> · <code>app/apple-icon.png</code></p></div>
+    </div>
+    <h3 style="margin-top:56px">Please don't</h3>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));margin-top:16px;color:#141414">{{DONTS}}</div>
+  </div>
+</section>
+
+<section class="band" id="colour">
+  <div class="wrap">
+    <div class="hd"><h2>Ink, warm paper and one loud yellow</h2><p>Lemon means "this matters": the active item, a hot score, the one key action on a screen. The pastels are highlighter colours and each means a kind of intent. Click any swatch to copy its hex.</p></div>
+    <div class="grid g4">{{CORE}}</div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin-top:16px">{{PASTELS}}</div>
+    <h3 style="margin-top:48px">Roughly how much of each</h3>
+    <div class="prop" role="img" aria-label="Canvas and paper 60 percent, ink 25 percent, lemon 10 percent, pastels 5 percent">
+      <div style="flex:60;background:#FFFFFF;color:#141414;box-shadow:inset 0 0 0 1px #E2E1DB">Canvas + paper 60%</div>
+      <div style="flex:25;background:#141414;color:#fff">Ink 25%</div>
+      <div style="flex:10;background:#FFE600;color:#141414">10%</div>
+      <div style="flex:5;background:linear-gradient(#93EDB4 0 25%,#A6D9FF 0 50%,#CDBDFF 0 75%,#FFC07A 0)"></div>
+    </div>
+    <div class="grid g2" style="margin-top:48px;align-items:start">
+      <div><h3>System colours</h3><div class="tw" style="margin-top:12px"><table><thead><tr><th>Name</th><th>Hex</th><th>Use</th></tr></thead><tbody>{{SYSTEM}}</tbody></table></div></div>
+      <div><h3>Contrast, checked</h3><div class="tw" style="margin-top:12px"><table><thead><tr><th>Pair</th><th>Ratio</th><th>Verdict</th></tr></thead><tbody>{{CONTRAST}}</tbody></table></div>
+      <p class="muted" style="margin-top:12px;font-size:14px">Lemon on white is 1.3:1, so lemon is never text on a light ground. It is a background, a swipe or a fill behind ink.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="type" style="background:var(--panel)">
+  <div class="wrap">
+    <div class="hd"><h2>Wide, confident headlines. Easy text.</h2><p>Four open-source typefaces, each with one job. Labels are sentence case, never tracked capitals.</p></div>
+    <div class="spec"><div><p class="d" style="font-size:clamp(40px,5.2vw,72px);line-height:.98;letter-spacing:-.03em">Find buyers who are <span class="hl">already asking</span></p></div><div class="meta"><b style="color:var(--ink)">Mona Sans</b><br>Display. ExtraBold 800, width 112%, tracking -2% to -3%, line height 0.98 to 1.05. Headlines, page titles, prices.</div></div>
+    <div class="spec"><div><p style="font-size:20px;line-height:1.5;max-width:46ch">Posts from five networks are read against your offer, scored 0 to 100 and given a reason you can check. <b>Bold for emphasis.</b></p></div><div class="meta"><b style="color:var(--ink)">Figtree</b><br>Text and interface. 400 body, 500 to 600 labels, 700 buttons. Body 15 to 17px.</div></div>
+    <div class="spec"><div><p class="note" style="font-size:44px">budget + deadline = hot</p></div><div class="meta"><b style="color:var(--ink)">Caveat Brush</b><br>Marker notes. One per view at most, and never for anything you need to read to use the product.</div></div>
+    <div class="spec"><div><p style="font:500 20px ui-monospace,Menlo,monospace">ref 7f3a9c · score 94</p></div><div class="meta"><b style="color:var(--ink)">Geist Mono</b><br>Reference IDs, codes and values that need fixed widths.</div></div>
+    <div class="spec" style="align-items:end;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))">{{SCALE}}</div>
+  </div>
+</section>
+
+<section class="band" id="intent">
+  <div class="wrap">
+    <div class="hd"><h2>Five kinds of signal, one colour each</h2><p>The same colour means the same thing everywhere: the chip, the swipe over the matched words, the pipeline column. Scores add a second cue: 75 and up is hot and gets a lemon badge.</p></div>
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><div class="tw"><table class="stack"><thead><tr><th>Intent</th><th>Example</th></tr></thead><tbody>{{INTENTS}}</tbody></table></div></div>
+      <div class="grid">
+        <div class="card"><h3>Scores</h3><div class="row" style="margin-top:14px">
+          <span class="score" style="font-size:15px"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>88</span><span class="muted" style="font-size:14px">Hot, 75+</span>
+          <span class="score w" style="font-size:15px"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px;opacity:.25"></i></span>62</span><span class="muted" style="font-size:14px">Warm, 50 to 74</span>
+          <span class="score" style="font-size:15px;background:transparent;box-shadow:inset 0 0 0 1px #CBC9C1;color:var(--ink)">38</span><span class="muted" style="font-size:14px">Cool</span></div></div>
+        <div class="card"><h3>Pipeline stages</h3><div class="row" style="margin-top:14px">{{STAGES}}</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band lemon" id="voice">
+  <div class="wrap">
+    <div class="hd"><h2>Talk like a sharp friend who has done this before</h2><p style="color:#3a3a36">Short sentences, concrete nouns, no hype. No exclamation marks, no "unlock", "supercharge" or "10x". Buttons say exactly what happens.</p></div>
+    <div class="card" style="background:#fff;color:#141414"><div class="tw"><table class="say stack"><thead><tr><th>Principle</th><th>Write</th><th>Not</th></tr></thead><tbody>{{VOICE}}</tbody></table></div></div>
+    <div class="grid g3" style="margin-top:16px">{{MICRO}}</div>
+  </div>
+</section>
+
+<section class="band" id="imagery">
+  <div class="wrap">
+    <div class="hd"><h2>Real posts, marker swipes, a human aside</h2><p>The hero image is always a conversation: platform, handle, score and the matched line highlighted. Example posts use invented handles and say so.</p></div>
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><h3>Icons: Phosphor</h3><p class="muted" style="margin-top:8px">Regular in navigation, bold inside buttons and chips, fill for status. 16px in UI, 20px in navigation, 28px in feature tiles. Always next to a label or with an accessible name.</p><div class="ic" style="margin-top:20px">{{ICONS}}</div></div>
+      <div class="card"><h3>Use</h3><ul class="check" style="margin-top:14px"><li>Conversation cards in Pinterest-style boards</li><li>One or two highlighter swipes per screen, behind words that matter</li><li>One marker note or hand-drawn arrow per view</li><li>Big rounded colour blocks, a single pastel or ink, edge to edge</li></ul>
+        <h3 style="margin-top:22px">Avoid</h3><p class="muted" style="margin-top:8px">Stock photos, 3D blobs, purple gradients, glass effects, emoji as icons, fake testimonials, invented results.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="components" style="background:var(--panel)">
+  <div class="wrap">
+    <div class="hd"><h2>Soft shapes, pill buttons, a lemon focus ring</h2><p>Cards are paper with an 18 to 24px radius and a soft shadow. Colour blocks drop the border. The sidebar is ink with a lemon active item.</p></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">
+      <div class="card" style="background:var(--bg)"><h3>Buttons</h3><div class="row" style="margin-top:16px">
+        <span class="btn" style="background:#141414;color:#fff">Scan now</span>
+        <span class="btn" style="background:#FFE600;color:#141414">{{WAND}} Generate</span>
+        <span class="btn" style="background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 18%,transparent)">Copy</span>
+        <span class="btn" style="background:#CF3418;color:#fff">Delete</span></div>
+        <p class="muted" style="margin-top:14px;font-size:14px">Primary ink. Lemon for the one key action. Outline for secondary. Red only for destructive.</p></div>
+      <div class="card" style="background:var(--bg)"><h3>Inputs and chips</h3><div class="input" style="margin-top:16px">need a landing page designer</div>
+        <div class="row" style="margin-top:16px"><span class="chip" style="background:#FFE600">looking for a freelancer</span><span class="chip" style="background:#93EDB4">Hiring</span><span class="chip" style="background:#A6D9FF">Wants recommendations</span><span class="chip" style="background:#ECEBE6;color:#5F5E58;text-decoration:line-through">for hire</span></div></div>
+      <div class="card" style="background:#141414;color:#F4F4F0"><h3>Navigation</h3><div style="margin-top:16px;display:grid;gap:4px;max-width:260px;font-weight:600">
+        <span style="background:#FFE600;color:#141414;border-radius:999px;padding:9px 14px;display:flex;justify-content:space-between">Inbox <span style="background:#141414;color:#FFE600;border-radius:999px;padding:0 8px;font-size:13px">17</span></span>
+        <span style="padding:9px 14px;color:#C9C7C0">Pipeline</span><span style="padding:9px 14px;color:#C9C7C0">Analytics</span></div></div>
+      <div class="card" style="background:var(--bg)"><h3>Signal card</h3><div class="post" style="margin-top:16px;box-shadow:0 0 0 1px rgba(20,20,20,.07)"><div class="m"><span class="dot" style="background:#1185FE">b</span>@studio.ola <span class="score"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>88</span></div><p style="margin-top:8px">Is there anything like this that doesn't cost $200 a month? <span class="hl">Happy to pay, just not that much.</span></p><span class="chip" style="background:#FFE600;margin-top:8px">Ready to buy</span></div><p class="muted" style="margin-top:10px;font-size:13px">Example post, invented handle.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band ink" id="motion">
+  <div class="wrap grid g2" style="align-items:center;gap:40px">
+    <div><h2>Quick and physical</h2><p class="lead" style="color:#B6B4AC">The swipe draws left to right in about 600ms with an ease-out. Cards lift a little on hover and tilt two degrees while dragged. Nothing loops in the product, nothing bounces, and all of it switches off under reduced motion.</p></div>
+    <div class="card" style="background:#F4F4F0;color:#141414;box-shadow:none;padding:48px 32px"><p class="swipe"><span style="color:#141414">Reply while it's warm</span></p><p style="margin-top:18px;font-size:14px;color:#5F5E58">Demo loops here only so you can watch it.</p></div>
+  </div>
+</section>
+
+<section class="band" id="access">
+  <div class="wrap grid g2" style="align-items:start;gap:40px">
+    <div><h2>Readable by everyone</h2><p class="lead">Accessibility is part of the look, not a pass at the end.</p></div>
+    <ul class="check" style="font-size:17px">
+      <li>Body text at least 4.5:1, large text at least 3:1. Every pair above is checked.</li>
+      <li>Colour never works alone: intents always carry a text label, statuses an icon.</li>
+      <li>A visible 2px ink focus outline on everything you can reach with a keyboard.</li>
+      <li>44px touch targets on phones. Charts ship with a table view.</li>
+      <li>Motion respects the reduced-motion setting.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer class="band ink" style="padding-block:56px">
+  <div class="wrap">{{WORDMARK_PAPER_BIG}}<p class="muted" style="margin-top:18px;font-size:14px">SignalReach brand guidelines. Fonts: Mona Sans, Figtree, Caveat Brush, Geist Mono (SIL Open Font License). Icons: Phosphor (MIT).</p></div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+  const toast = document.getElementById('toast');
+  let t;
+  document.querySelectorAll('[data-hex]').forEach((b) => b.addEventListener('click', async () => {
+    const hex = b.dataset.hex;
+    let msg = 'Copied ' + hex;
+    try { await navigator.clipboard.writeText(hex); } catch (e) { msg = hex; }
+    toast.textContent = msg;
+    toast.classList.add('on');
+    clearTimeout(t);
+    t = setTimeout(() => toast.classList.remove('on'), 1600);
+  }));
+}
+</script>
+</body>
+</html>

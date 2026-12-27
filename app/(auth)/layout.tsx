@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </div>
       <aside className="relative hidden p-3 lg:block" aria-hidden>
         <div className="relative flex h-full flex-col overflow-hidden rounded-[32px] bg-ink px-12 pb-0 pt-14 text-white">
-          <p className="max-w-[16ch] font-display text-[44px] font-extrabold leading-[0.98] tracking-[-0.04em] text-balance">
+          <p className="max-w-[16ch] font-display text-[44px] font-extrabold leading-[0.98] tracking-[-0.03em] text-balance">
             People ask for help every minute. <span className="text-lemon">Be the one who answers.</span>
           </p>
           <div className="relative mt-auto">

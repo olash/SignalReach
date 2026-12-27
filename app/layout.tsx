@@ -5,11 +5,13 @@ import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
+// Mona Sans (variable weight + width). Headlines use it a little expanded.
 const display = localFont({
-  src: './fonts/bricolage-grotesque.woff2',
+  src: './fonts/mona-sans.woff2',
   variable: '--font-display',
-  weight: '200 800',
+  weight: '200 900',
   display: 'swap',
+  declarations: [{ prop: 'font-stretch', value: '75% 125%' }],
 });
 
 const sans = localFont({

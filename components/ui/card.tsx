@@ -19,7 +19,7 @@ export function CardHeader({
   return (
     <div className={cn('flex items-start justify-between gap-4 px-5 pb-1 pt-5 sm:px-6', className)}>
       <div className="min-w-0">
-        <h2 className="font-display text-[17px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
+        <h2 className="font-display text-[17px] font-bold tracking-[-0.015em] text-ink">{title}</h2>
         {description && <p className="mt-1 text-[13px] leading-relaxed text-muted">{description}</p>}
       </div>
       {action}

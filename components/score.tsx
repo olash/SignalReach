@@ -121,8 +121,8 @@ export function ScoreRing({ score, size = 56 }: { score: number | null | undefin
       style={{ width: size, height: size }}
       title="Intent score (0–100)"
     >
-      <span className="font-display text-[22px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{score ?? '–'}</span>
-      <span className="mt-1 flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.08em]">
+      <span className="font-display text-[22px] font-extrabold leading-none tracking-[-0.022em] tabular-nums">{score ?? '–'}</span>
+      <span className="mt-1 flex items-center gap-1 text-[11px] font-bold">
         <SignalBars score={score} size={9} />
         {SCORE_WORD[tone]}
       </span>

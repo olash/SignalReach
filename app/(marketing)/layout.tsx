@@ -54,13 +54,13 @@ export default async function MarketingLayout({ children }: { children: React.Re
         <div className="mx-auto max-w-[1240px] px-5 pb-10 pt-16">
           <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
             <div>
-              <p className="max-w-xs font-display text-2xl font-bold leading-tight tracking-[-0.025em]">
+              <p className="max-w-xs font-display text-2xl font-bold leading-tight tracking-[-0.018em]">
                 Find the people already asking. <span className="text-lemon">Reply like a human.</span>
               </p>
             </div>
             <FooterCol title="Product" links={[['How it works', '/#how'], ['Platforms', '/#platforms'], ['Pricing', '/pricing']]} />
             <FooterCol title="Account" links={[['Start free', '/signup'], ['Sign in', '/login'], ['Reset password', '/forgot-password']]} />
-            <FooterCol title="Company" links={[['Contact', 'mailto:hello@signalreach.app'], ['FAQ', '/#faq']]} />
+            <FooterCol title="Company" links={[...(process.env.NEXT_PUBLIC_CONTACT_EMAIL ? [['Contact', `mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL}`] as [string, string]] : []), ['FAQ', '/#faq']]} />
           </div>
           <div className="mt-16 overflow-hidden">
             <Wordmark tone="paper" height={200} className="h-auto w-full max-w-none opacity-[0.96]" />
@@ -78,7 +78,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
 function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
   return (
     <div>
-      <p className="text-2xs font-bold uppercase tracking-[0.12em] text-white/45">{title}</p>
+      <p className="text-sm font-semibold text-white/55">{title}</p>
       <ul className="mt-3 space-y-2 text-sm">
         {links.map(([label, href]) => (
           <li key={label}>

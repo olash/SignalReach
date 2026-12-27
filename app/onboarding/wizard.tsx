@@ -139,7 +139,7 @@ export function OnboardingWizard({
     return (
       <Shell step={-1} hasWorkspaces={hasWorkspaces}>
         <div className="max-w-md">
-          <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">You&apos;ve reached your workspace limit</h1>
+          <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.027em] text-balance">You&apos;ve reached your workspace limit</h1>
           <p className="mt-3 text-[15px] text-muted">Your {limits.planName} plan doesn&apos;t include more workspaces. Upgrade to add another.</p>
           <div className="mt-6 flex gap-2">
             <Link href="/app/billing" className={buttonClass('primary')}>See plans</Link>
@@ -155,7 +155,7 @@ export function OnboardingWizard({
       <Shell step={4} hasWorkspaces={hasWorkspaces}>
         <div className="flex max-w-md flex-col items-start gap-4" data-testid="onboarding-creating">
           <MarkerNote rotate={-3} className="text-[26px]">hang tight…</MarkerNote>
-          <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">
+          <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.027em] text-balance">
             Setting up <Hl animate>{name}</Hl>…
           </h1>
           <p className="text-[15px] leading-relaxed text-muted">Creating your workspace and starting the first scan across {platforms.length} platform{platforms.length === 1 ? '' : 's'}. Results start appearing in your inbox within a minute.</p>
@@ -169,7 +169,7 @@ export function OnboardingWizard({
       <div className="w-full max-w-xl animate-slide-up" key={step}>
         {step === 0 && (
           <>
-            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">{firstName && !hasWorkspaces ? `Welcome, ${firstName}. ` : ''}What are you selling?</h1>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.027em] text-balance">{firstName && !hasWorkspaces ? `Welcome, ${firstName}. ` : ''}What are you selling?</h1>
             <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">This shapes how SignalReach scores posts and writes replies.</p>
             <div className="mt-7 grid gap-2.5" role="radiogroup" aria-label="What best describes you">
               {PERSONAS.map((p) => (
@@ -213,7 +213,7 @@ export function OnboardingWizard({
 
         {step === 1 && (
           <>
-            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">Describe your offer</h1>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.027em] text-balance">Describe your offer</h1>
             <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">Paste your website and we&apos;ll draft this for you, or write it yourself.</p>
             <div className="mt-7 flex gap-2">
               <div className="relative flex-1">
@@ -257,7 +257,7 @@ export function OnboardingWizard({
 
         {step === 2 && (
           <>
-            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">What should we listen for?</h1>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.027em] text-balance">What should we listen for?</h1>
             <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">Phrases people use when they need you. Short phrases work best: &quot;need a designer&quot;, &quot;alternative to Hotjar&quot;.</p>
             <div className="mt-7 space-y-5">
               <Field
@@ -283,7 +283,7 @@ export function OnboardingWizard({
 
         {step === 3 && (
           <>
-            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em] text-balance">Where should we look?</h1>
+            <h1 className="font-display text-[clamp(1.9rem,3.4vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.027em] text-balance">Where should we look?</h1>
             <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">You can change this any time in Listening settings.</p>
             <div className="mt-7 grid gap-2">
               {PLATFORMS.map((p) => {
@@ -433,21 +433,21 @@ function ProfilePreview({
               {meta ? <meta.icon className="h-5 w-5" weight="duotone" /> : null}
             </span>
             <div className="min-w-0">
-              <h2 className="truncate font-display text-lg font-extrabold tracking-[-0.02em]">{name || productName || 'Your workspace'}</h2>
+              <h2 className="truncate font-display text-lg font-extrabold tracking-[-0.015em]">{name || productName || 'Your workspace'}</h2>
               <p className="text-xs text-muted">{meta?.title ?? 'Pick what describes you'}</p>
             </div>
           </div>
           <dl className="mt-4 space-y-3 text-[13px]">
             <div>
-              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Offer</dt>
+              <dt className="text-xs font-semibold text-muted">Offer</dt>
               <dd className={cn('mt-0.5 line-clamp-3', offerSummary ? 'text-ink' : 'text-faint')}>{offerSummary || 'What you sell, in a sentence.'}</dd>
             </div>
             <div>
-              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Ideal customer</dt>
+              <dt className="text-xs font-semibold text-muted">Ideal customer</dt>
               <dd className={cn('mt-0.5 line-clamp-2', idealCustomer ? 'text-ink' : 'text-faint')}>{idealCustomer || 'Who you want to hear from.'}</dd>
             </div>
             <div>
-              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Listening for</dt>
+              <dt className="text-xs font-semibold text-muted">Listening for</dt>
               <dd className="mt-1.5 flex flex-wrap gap-1">
                 {keywords.length ? (
                   keywords.slice(0, 8).map((k) => (
@@ -463,7 +463,7 @@ function ProfilePreview({
             </div>
             {negatives.length > 0 && (
               <div>
-                <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">Ignoring</dt>
+                <dt className="text-xs font-semibold text-muted">Ignoring</dt>
                 <dd className="mt-1.5 flex flex-wrap gap-1">
                   {negatives.slice(0, 6).map((k) => (
                     <span key={k} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-2xs font-semibold text-muted line-through decoration-ink/40">
@@ -474,7 +474,7 @@ function ProfilePreview({
               </div>
             )}
             <div>
-              <dt className="text-2xs font-bold uppercase tracking-[0.08em] text-faint">On</dt>
+              <dt className="text-xs font-semibold text-muted">On</dt>
               <dd className="mt-1.5 flex gap-1.5">
                 {platforms.map((p) => (
                   <PlatformIcon key={p} platform={p} size={22} className="rounded-full" />
@@ -486,7 +486,7 @@ function ProfilePreview({
       </div>
       {sample && (
         <div className="w-full max-w-sm rotate-[1.5deg] animate-fade-in rounded-[22px] bg-ink p-5 text-white shadow-lift">
-          <p className="text-2xs font-bold uppercase tracking-[0.1em] text-white/55">A post you&rsquo;d catch</p>
+          <p className="text-xs font-semibold text-white/60">A post you&rsquo;d catch</p>
           <p className="mt-2 text-[15px] leading-relaxed">
             &ldquo;…<mark className="hl bg-transparent text-ink">{sample}</mark>…&rdquo;
           </p>

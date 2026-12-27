@@ -5,6 +5,6 @@ All fonts in this folder are licensed under the SIL Open Font License 1.1
 
 | File | Family | Designer |
 | --- | --- | --- |
-| bricolage-grotesque.woff2 | Bricolage Grotesque (variable: wght, opsz) | Mathieu Triay |
+| mona-sans.woff2 | Mona Sans (variable: wght, wdth) | GitHub with Degarism Studio |
 | figtree.woff2, figtree-italic.woff2 | Figtree (variable: wght) | Erik Kennedy |
 | caveat-brush.woff2 | Caveat Brush | Impallari Type |

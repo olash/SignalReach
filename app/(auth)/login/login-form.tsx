@@ -46,7 +46,7 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
   if (magicSent) {
     return (
       <div>
-        <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Check your email</h1>
+        <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.027em]">Check your email</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
           We sent a sign-in link to <span className="font-medium text-ink">{email}</span>. It expires in an hour.
         </p>
@@ -59,7 +59,7 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
 
   return (
     <div>
-      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Welcome <mark className="hl bg-transparent text-inherit">back</mark></h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.027em]">Welcome <mark className="hl bg-transparent text-inherit">back</mark></h1>
       <p className="mt-2 text-[15px] leading-relaxed text-muted">Sign in to see today&apos;s signals.</p>
       <div className="mt-8">
         <GoogleButton next={dest} />

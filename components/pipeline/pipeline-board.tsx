@@ -76,6 +76,74 @@ export function PipelineBoard({ workspaceId, cards }: { workspaceId: string; car
     }
   }
 
+  const renderStage = (stage: (typeof STAGES)[number], className?: string) => (
+    <Droppable droppableId={stage.id} key={stage.id}>
+      {(drop, snapshot) => (
+        <section
+          ref={drop.innerRef}
+          {...drop.droppableProps}
+          aria-label={stage.label}
+          data-stage={stage.id}
+          className={cn(
+            'flex flex-col rounded-[24px] bg-ink/[0.04] p-1.5 transition-colors',
+            className,
+            snapshot.isDraggingOver && 'bg-lemon-soft ring-2 ring-ink',
+          )}
+        >
+          <header className={cn('rounded-[18px] px-3.5 py-3', stage.tint)}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-[17px] font-extrabold tracking-[-0.015em]">{stage.label}</h2>
+              <span className="rounded-full bg-panel/80 px-2 py-0.5 text-xs font-bold tabular-nums">{columns[stage.id].length}</span>
+            </div>
+            <p className="mt-0.5 text-xs font-medium text-ink/70">{stage.hint}</p>
+          </header>
+          <div className="scrollbar-thin min-h-24 flex-1 space-y-2 overflow-y-auto px-0.5 pb-1 pt-2">
+            {columns[stage.id].map((c, i) => (
+              <Draggable draggableId={c.id} index={i} key={c.id}>
+                {(drag, dragSnap) => (
+                  <article
+                    ref={drag.innerRef}
+                    {...drag.draggableProps}
+                    {...drag.dragHandleProps}
+                    data-card-id={c.id}
+                    className={cn(
+                      'rounded-[18px] bg-panel p-3.5 shadow-card ring-1 ring-ink/[0.06] transition-shadow hover:shadow-lift',
+                      dragSnap.isDragging && 'rotate-2 shadow-pop ring-ink/20',
+                    )}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <PlatformIcon platform={c.platform} size={22} className="mt-px rounded-full" />
+                      <Link href={`/app/${workspaceId}/inbox?view=all&s=${c.id}`} className="line-clamp-3 flex-1 text-[14px] font-medium leading-snug underline-offset-2 hover:underline">
+                        {(c.title || c.content).replace(/\s+/g, ' ')}
+                      </Link>
+                    </div>
+                    <div className="mt-3 flex items-center gap-2 text-xs text-muted">
+                      <ScoreBadge score={c.score} />
+                      <span className="truncate">{c.community ?? c.author_handle}</span>
+                      <span className="ml-auto shrink-0">{timeAgo(c.replied_at ?? c.updated_at)}</span>
+                      {c.notes && (
+                        <span title="Has notes" className="shrink-0">
+                          <NotePencil className="h-3.5 w-3.5" weight="bold" aria-hidden />
+                          <span className="sr-only">Has notes</span>
+                        </span>
+                      )}
+                      {c.url && (
+                        <a href={c.url} target="_blank" rel="noopener noreferrer" className="shrink-0 hover:text-ink" aria-label="Open original post" onClick={(e) => e.stopPropagation()}>
+                          <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" />
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                )}
+              </Draggable>
+            ))}
+            {drop.placeholder}
+          </div>
+        </section>
+      )}
+    </Droppable>
+  );
+
   const won = columns.won.length;
   const engaged = columns.replied.length + columns.conversation.length + won + columns.lost.length;
 
@@ -109,72 +177,12 @@ export function PipelineBoard({ workspaceId, cards }: { workspaceId: string; car
       ) : (
         <DragDropContext onDragEnd={onDragEnd}>
           <div className="scrollbar-thin flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-4 sm:px-8 sm:pb-6">
-            {STAGES.map((stage) => (
-              <Droppable droppableId={stage.id} key={stage.id}>
-                {(drop, snapshot) => (
-                  <section
-                    ref={drop.innerRef}
-                    {...drop.droppableProps}
-                    aria-label={stage.label}
-                    data-stage={stage.id}
-                    className={cn(
-                      'flex w-[288px] shrink-0 flex-col rounded-[24px] bg-ink/[0.04] p-1.5 transition-colors',
-                      snapshot.isDraggingOver && 'bg-lemon-soft ring-2 ring-ink',
-                    )}
-                  >
-                    <header className={cn('rounded-[18px] px-3.5 py-3', stage.tint)}>
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="font-display text-[17px] font-extrabold tracking-[-0.02em]">{stage.label}</h2>
-                        <span className="rounded-full bg-panel/80 px-2 py-0.5 text-xs font-bold tabular-nums">{columns[stage.id].length}</span>
-                      </div>
-                      <p className="mt-0.5 text-xs font-medium text-ink/70">{stage.hint}</p>
-                    </header>
-                    <div className="scrollbar-thin min-h-24 flex-1 space-y-2 overflow-y-auto px-0.5 pb-1 pt-2">
-                      {columns[stage.id].map((c, i) => (
-                        <Draggable draggableId={c.id} index={i} key={c.id}>
-                          {(drag, dragSnap) => (
-                            <article
-                              ref={drag.innerRef}
-                              {...drag.draggableProps}
-                              {...drag.dragHandleProps}
-                              data-card-id={c.id}
-                              className={cn(
-                                'rounded-[18px] bg-panel p-3.5 shadow-card ring-1 ring-ink/[0.06] transition-shadow hover:shadow-lift',
-                                dragSnap.isDragging && 'rotate-2 shadow-pop ring-ink/20',
-                              )}
-                            >
-                              <div className="flex items-start gap-2.5">
-                                <PlatformIcon platform={c.platform} size={22} className="mt-px rounded-full" />
-                                <Link href={`/app/${workspaceId}/inbox?view=all&s=${c.id}`} className="line-clamp-3 flex-1 text-[14px] font-medium leading-snug underline-offset-2 hover:underline">
-                                  {(c.title || c.content).replace(/\s+/g, ' ')}
-                                </Link>
-                              </div>
-                              <div className="mt-3 flex items-center gap-2 text-xs text-muted">
-                                <ScoreBadge score={c.score} />
-                                <span className="truncate">{c.community ?? c.author_handle}</span>
-                                <span className="ml-auto shrink-0">{timeAgo(c.replied_at ?? c.updated_at)}</span>
-                                {c.notes && (
-                                  <span title="Has notes" className="shrink-0">
-                                    <NotePencil className="h-3.5 w-3.5" weight="bold" aria-hidden />
-                                    <span className="sr-only">Has notes</span>
-                                  </span>
-                                )}
-                                {c.url && (
-                                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="shrink-0 hover:text-ink" aria-label="Open original post" onClick={(e) => e.stopPropagation()}>
-                                    <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" />
-                                  </a>
-                                )}
-                              </div>
-                            </article>
-                          )}
-                        </Draggable>
-                      ))}
-                      {drop.placeholder}
-                    </div>
-                  </section>
-                )}
-              </Droppable>
-            ))}
+            {STAGES.slice(0, 3).map((stage) => renderStage(stage, 'min-w-[264px] max-w-[380px] flex-1 basis-0'))}
+            {/* Outcomes share one column so every stage fits on a laptop screen. */}
+            <div className="flex min-w-[264px] max-w-[380px] flex-1 basis-0 flex-col gap-3">
+              {renderStage(STAGES[3], 'min-h-0 flex-[3]')}
+              {renderStage(STAGES[4], 'min-h-0 flex-[2]')}
+            </div>
           </div>
         </DragDropContext>
       )}

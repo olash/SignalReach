@@ -62,6 +62,11 @@
 }
 
 @layer components {
+  /* Display type is set slightly expanded: open, confident, easy to read. */
+  .font-display {
+    font-stretch: 112%;
+  }
+
   /*
    * The highlighter swipe. A chisel-tipped marker stroke drawn behind the text.
    * Works across line breaks (box-decoration-break) and stays legible: ink on a light fill.

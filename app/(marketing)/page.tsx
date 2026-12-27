@@ -110,7 +110,7 @@ export default function Landing() {
       {/* ——— Platforms ——— */}
       <section id="platforms" className="scroll-mt-24">
         <div className="mx-auto flex max-w-[1240px] flex-col items-start gap-5 px-5 py-14 md:flex-row md:items-center md:justify-between">
-          <p className="font-display text-xl font-bold tracking-[-0.02em]">
+          <p className="font-display text-xl font-bold tracking-[-0.015em]">
             Listening on <Squiggle className="mt-0.5 h-2 w-28 text-ink" />
           </p>
           <ul className="flex flex-wrap gap-2">
@@ -216,7 +216,7 @@ export default function Landing() {
             {PERSONAS.map((p) => (
               <article key={p.title} className={cn('flex flex-col rounded-[28px] p-6 sm:p-7', p.bg)}>
                 <p.icon className="h-8 w-8" weight="duotone" />
-                <h3 className="mt-8 font-display text-2xl font-extrabold tracking-[-0.025em]">{p.title}</h3>
+                <h3 className="mt-8 font-display text-2xl font-extrabold tracking-[-0.018em]">{p.title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-ink/80">{p.body}</p>
                 <p className="mt-auto pt-8 text-[13px] font-semibold text-ink/65">You&rsquo;d catch</p>
                 <p className="mt-1.5 rounded-2xl bg-panel px-4 py-3 text-[15px] font-medium leading-snug shadow-card">
@@ -304,10 +304,10 @@ export default function Landing() {
 function Step({ n, title, body, bg, children }: { n: string; title: string; body: string; bg: string; children: React.ReactNode }) {
   return (
     <li className={cn('flex flex-col rounded-[28px] p-6 sm:p-7', bg)}>
-      <span className="font-display text-[64px] font-extrabold leading-none tracking-[-0.05em]" aria-hidden>
-        {n}
+      <span className="inline-block w-fit -rotate-6 font-marker text-[30px] leading-none" aria-hidden>
+        {['first', 'then', 'finally'][Number(n) - 1]}
       </span>
-      <h3 className="mt-4 font-display text-2xl font-extrabold tracking-[-0.025em]">
+      <h3 className="mt-3 font-display text-2xl font-extrabold tracking-[-0.018em]">
         <span className="sr-only">Step {n}: </span>
         {title}
       </h3>

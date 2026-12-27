@@ -65,7 +65,7 @@ export function BillingScreen({
   return (
     <div>
       <PageHeader title="Billing" description="Your plan, usage and invoices." />
-      <div className="mx-auto max-w-6xl space-y-6 px-4 pb-10 sm:px-8">
+      <div className="max-w-6xl space-y-6 px-4 pb-10 sm:px-8">
         {upgraded && (
           <div className="flex items-start gap-3 rounded-2xl bg-mint px-4 py-3 text-[13px]">
             <CheckCircle className="mt-0.5 h-4 w-4" weight="fill" />
@@ -90,7 +90,7 @@ export function BillingScreen({
             <CardHeader title="Current plan" />
             <CardBody>
               <div className="flex items-baseline gap-2">
-                <p className="font-display text-[34px] font-extrabold leading-none tracking-[-0.035em]">{PLANS[plan].name}</p>
+                <p className="font-display text-[34px] font-extrabold leading-none tracking-[-0.027em]">{PLANS[plan].name}</p>
                 {storedPlan !== 'free' && <Badge tone={st.tone}>{st.label}</Badge>}
               </div>
               <p className="mt-1 text-[13px] text-muted">
@@ -123,7 +123,7 @@ export function BillingScreen({
         </div>
 
         <div>
-          <h2 className="mb-4 font-display text-[22px] font-extrabold tracking-[-0.025em]">Plans</h2>
+          <h2 className="mb-4 font-display text-[22px] font-extrabold tracking-[-0.018em]">Plans</h2>
           <PricingTable
             current={plan}
             renderCta={(tier) =>

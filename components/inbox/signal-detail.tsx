@@ -193,7 +193,7 @@ export function SignalDetail({
             </time>
           </div>
           {s.title && (
-            <h2 className="mt-4 font-display text-[24px] font-extrabold leading-[1.1] tracking-[-0.025em] text-balance">
+            <h2 className="mt-4 font-display text-[24px] font-extrabold leading-[1.1] tracking-[-0.018em] text-balance">
               <HighlightText text={s.title} terms={s.matched_keywords} intent={s.intent} />
             </h2>
           )}
@@ -213,7 +213,7 @@ export function SignalDetail({
           <div className="mt-6 flex gap-4 rounded-[20px] bg-canvas p-4 ring-1 ring-inset ring-ink/[0.05]">
             <ScoreRing score={s.score} size={64} />
             <div className="min-w-0">
-              <p className="text-2xs font-bold uppercase tracking-[0.1em] text-faint">Why it scored this way</p>
+              <p className="text-[13px] font-bold text-ink">Why it scored this way</p>
               <div className="mt-1.5">{s.intent ? <IntentChip intent={s.intent} /> : <span className="text-[13px] font-semibold">Not scored</span>}</div>
               <p className="mt-2 text-[14px] leading-relaxed text-ink/85">{s.score_reason ?? 'No reasoning available.'}</p>
               {s.matched_keywords.length > 0 && (
@@ -232,7 +232,7 @@ export function SignalDetail({
 
         <section className="mx-3 mb-3 rounded-[22px] bg-subtle/70 px-4 py-5 sm:mx-5 sm:px-5" aria-label="Reply composer">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-lg font-extrabold tracking-[-0.02em]">Your reply</h3>
+            <h3 className="font-display text-lg font-extrabold tracking-[-0.015em]">Your reply</h3>
             <Segmented size="xs" value={tone} onChange={setTone} options={TONES.map((t) => ({ value: t, label: TONE_LABELS[t].label }))} />
           </div>
           <Input

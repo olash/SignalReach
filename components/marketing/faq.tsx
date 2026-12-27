@@ -21,18 +21,25 @@ const ITEMS = [
   },
 ];
 
+/** Public support address, set per deployment. Hidden when not configured. */
+const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
+
 export function Faq() {
   return (
     <div id="faq" className="grid scroll-mt-24 gap-8 lg:grid-cols-[0.8fr_1.2fr]">
       <div>
         <h2 className="font-display text-display-md font-extrabold text-balance">Questions, answered</h2>
-        <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">
-          Something else on your mind? Write to{' '}
-          <a href="mailto:hello@signalreach.app" className="font-semibold text-ink underline decoration-lemon decoration-[3px] underline-offset-4">
-            hello@signalreach.app
-          </a>
-          .
-        </p>
+        {CONTACT ? (
+          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">
+            Something else on your mind? Write to{' '}
+            <a href={`mailto:${CONTACT}`} className="font-semibold text-ink underline decoration-lemon decoration-[3px] underline-offset-4">
+              {CONTACT}
+            </a>
+            .
+          </p>
+        ) : (
+          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">The short version: it finds the posts, you write the replies.</p>
+        )}
       </div>
       <div className="space-y-2">
         {ITEMS.map((item) => (

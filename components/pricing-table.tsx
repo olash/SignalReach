@@ -35,7 +35,7 @@ export function PricingTable({ current, renderCta }: { current?: PlanTier; rende
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-2xl font-extrabold tracking-[-0.025em]">{p.name}</h3>
+              <h3 className="font-display text-2xl font-extrabold tracking-[-0.018em]">{p.name}</h3>
               {current === plan ? (
                 <span className="rounded-full bg-lemon px-2.5 py-0.5 text-2xs font-bold text-ink">Current plan</span>
               ) : (
@@ -44,7 +44,7 @@ export function PricingTable({ current, renderCta }: { current?: PlanTier; rende
             </div>
             <p className={cn('mt-1 text-sm', featured ? 'text-white/70' : 'text-muted')}>{p.tagline}</p>
             <p className="mt-6 flex items-baseline gap-1.5">
-              <span className="font-display text-[56px] font-extrabold leading-none tracking-[-0.045em]">${p.priceMonthly}</span>
+              <span className="font-display text-[56px] font-extrabold leading-none tracking-[-0.034em]">${p.priceMonthly}</span>
               <span className={cn('text-sm font-medium', featured ? 'text-white/70' : 'text-muted')}>/ month</span>
             </p>
             <div className="mt-6">{renderCta(plan)}</div>

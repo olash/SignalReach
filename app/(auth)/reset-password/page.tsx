@@ -29,7 +29,7 @@ export default function ResetPasswordPage() {
 
   return (
     <div>
-      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Choose a new password</h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.027em]">Choose a new password</h1>
       <form onSubmit={onSubmit} className="mt-8 space-y-4">
         <Field label="New password" htmlFor="password" hint="At least 8 characters.">
           <Input id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />

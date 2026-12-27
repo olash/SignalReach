@@ -47,7 +47,7 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
   if (confirmSent) {
     return (
       <div>
-        <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Confirm your email</h1>
+        <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.027em]">Confirm your email</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
           We sent a confirmation link to <span className="font-medium text-ink">{email}</span>. Click it to finish setting up your workspace.
         </p>
@@ -57,7 +57,7 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
 
   return (
     <div>
-      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.035em]">Start finding <mark className="hl bg-transparent text-inherit">warm leads</mark></h1>
+      <h1 className="font-display text-[34px] font-extrabold leading-[1.02] tracking-[-0.027em]">Start finding <mark className="hl bg-transparent text-inherit">warm leads</mark></h1>
       <p className="mt-2 text-[15px] leading-relaxed text-muted">
         {plan ? `Create your account, set up a workspace, then upgrade to ${plan === 'pro' ? 'Pro' : 'Agency'}.` : 'Free plan. No card needed.'}
       </p>

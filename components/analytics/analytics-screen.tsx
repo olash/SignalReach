@@ -33,7 +33,7 @@ export function AnalyticsScreen({ workspaceId, data }: { workspaceId: string; da
   return (
     <div>
       <PageHeader title="Analytics" description="What your listening is finding, and what turns into conversations." />
-      <div className="mx-auto max-w-6xl space-y-4 px-4 pb-10 sm:px-8">
+      <div className="max-w-6xl space-y-4 px-4 pb-10 sm:px-8">
         <div className="flex items-center gap-3">
           <Segmented
             value={String(data.days)}
@@ -125,7 +125,7 @@ export function AnalyticsScreen({ workspaceId, data }: { workspaceId: string; da
 
             <section className="rounded-[24px] bg-panel shadow-card ring-1 ring-ink/[0.06]">
               <header className="px-6 pt-5">
-                <h2 className="font-display text-[17px] font-extrabold tracking-[-0.02em]">Keyword performance</h2>
+                <h2 className="font-display text-[17px] font-extrabold tracking-[-0.015em]">Keyword performance</h2>
                 <p className="mt-0.5 text-[13px] text-muted">Which phrases bring in high-intent conversations. Prune the ones that only bring noise.</p>
               </header>
               <div className="overflow-x-auto px-6 pb-5 pt-3">
@@ -134,7 +134,7 @@ export function AnalyticsScreen({ workspaceId, data }: { workspaceId: string; da
                 ) : (
                   <table className="w-full text-[13px]" data-testid="keyword-table">
                     <thead>
-                      <tr className="border-b border-ink/[0.08] text-left text-2xs uppercase tracking-[0.08em] text-muted">
+                      <tr className="border-b border-ink/[0.08] text-left text-xs text-muted">
                         <th className="py-2 font-bold">Keyword</th>
                         <th className="py-2 text-right font-bold">Signals</th>
                         <th className="py-2 text-right font-bold">High intent</th>
@@ -179,7 +179,7 @@ function StatTile({ label, value, prev, days, sub, tint }: { label: string; valu
   return (
     <div className={cn('rounded-[24px] px-5 py-4', tint, tint === 'bg-panel' && 'shadow-card ring-1 ring-ink/[0.06]')}>
       <p className="text-[13px] font-semibold text-ink/75">{label}</p>
-      <p className="mt-2 font-display text-[40px] font-extrabold leading-none tracking-[-0.04em] text-ink">{compact(value)}</p>
+      <p className="mt-2 font-display text-[40px] font-extrabold leading-none tracking-[-0.03em] text-ink">{compact(value)}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs">
         {delta === null ? (
           <span className="text-ink/60">No prior period</span>

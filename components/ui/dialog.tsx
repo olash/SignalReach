@@ -33,7 +33,7 @@ export function Dialog({
         >
           <div className="flex items-start justify-between gap-4 px-6 pt-6">
             <div>
-              <D.Title className="font-display text-xl font-bold tracking-[-0.025em] text-ink">{title}</D.Title>
+              <D.Title className="font-display text-xl font-bold tracking-[-0.018em] text-ink">{title}</D.Title>
               {description ? (
                 <D.Description className="mt-1.5 text-[13px] leading-relaxed text-muted">{description}</D.Description>
               ) : (
