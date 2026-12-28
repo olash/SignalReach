@@ -78,7 +78,9 @@ Each platform turns on once its keys are present. The Listening page shows platf
 | Reddit | Apply for commercial Data API access (Reddit's Responsible Builder Policy). Until you're approved, use ScrapeCreators (`SCRAPECREATORS_API_KEY`). When both are set, the official API wins. | ScrapeCreators: 1 credit per search (~$1.90 per 1k) |
 | LinkedIn (beta) | The same `SCRAPECREATORS_API_KEY` turns it on. ScrapeCreators finds public posts through Google's index, so posts can appear a day or two late; scans look back a week to catch them. For direct, immediate search, connect a LinkedIn account in Unipile and set `UNIPILE_DSN`, `UNIPILE_API_KEY` and `UNIPILE_ACCOUNT_ID` (Unipile wins when both are set). | ScrapeCreators: 1 credit per search. Unipile: ~€49/mo |
 
-Reddit and LinkedIn through ScrapeCreators were tested live in December 2026. A search is one keyword on one platform, so a scan costs (keywords × paid platforms) credits.
+Reddit, X and LinkedIn through ScrapeCreators were tested live in December 2026. A search is one keyword on one platform, so a scan costs (keywords × paid platforms) credits.
+
+Every plan has all five platforms. What limits spend is a monthly allowance of paid searches per account (`searchesPerMonth` in `lib/plans.ts`): Free 300, Pro 3,000, Agency 15,000. Once it is used up, Reddit, X and LinkedIn pause until the 1st (UTC) and the scan log says so; Hacker News and Bluesky keep running. Scheduled scans also skip searches that keep finding nothing, so most accounts stay well under it. At the $47 pack price (~$1.88 per 1,000 credits) a Free account costs at most about $0.56 a month, Pro $5.64 and Agency $28.
 
 ## 5. Billing (Lemon Squeezy)
 

@@ -48,7 +48,8 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     expect(first.fetched).toBe(5);
     expect(first.inserted).toBe(1);
     expect(first.status).toBe('partial');
-    expect(first.errors.map((e) => e.provider)).toEqual(['stub-broken']); // LinkedIn is skipped on Free, not an error
+    // LinkedIn has no stub here: that is reported, but only the broken source makes the scan partial.
+    expect(first.errors.map((e) => e.provider).sort()).toEqual(['none', 'stub-broken']);
 
     const { data: signals } = await db.from('signals').select('*').eq('workspace_id', ws.id);
     expect(signals).toHaveLength(1);
@@ -71,19 +72,52 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     expect(second.matched).toBe(0);
   });
 
-  it('skips LinkedIn on the free plan and includes it on Pro', async () => {
+  it('searches LinkedIn on the free plan', async () => {
     const u = await createUser();
     const db = adminClient();
     const ws = await createWorkspace(u.id, { platforms: ['linkedin'] });
     await db.from('keywords').insert({ workspace_id: ws.id, term: 'crm' });
     let calls = 0;
-    const li: SourceAdapter = { platform: 'linkedin', provider: 'stub', async search() { calls++; return [post('linkedin', 'l1', 'Need a CRM for our team')]; } };
-    await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => li });
-    expect(calls).toBe(0);
-    await db.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
+    const li: SourceAdapter = { platform: 'linkedin', provider: 'stub', cost: 1, async search() { calls++; return [post('linkedin', 'l1', 'Need a CRM for our team')]; } };
     const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => li });
     expect(calls).toBe(1);
     expect(res.inserted).toBe(1);
+    const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).single();
+    expect(usage!.searches).toBe(1);
+  });
+
+  it('stops paid searches when the monthly allowance runs out, keeps free sources, and refunds failed searches', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['reddit', 'hackernews'] });
+    await db.from('keywords').insert([{ workspace_id: ws.id, term: 'quiet one' }, { workspace_id: ws.id, term: 'good one' }]);
+    // "quiet one" has found nothing for a while, so it is the one left out when only one search is left.
+    await db.from('search_stats').insert({ workspace_id: ws.id, platform: 'reddit', term: 'quiet one', searches: 3, empty_streak: 3 });
+    const period = `${new Date().toISOString().slice(0, 7)}-01`;
+    await db.from('usage_counters').insert({ user_id: u.id, period, searches: 299 }); // Free allows 300
+    const calls: string[] = [];
+    const reddit: SourceAdapter = { platform: 'reddit', provider: 'stub', cost: 1, async search({ query }) { calls.push(`reddit:${query}`); return []; } };
+    const hn: SourceAdapter = { platform: 'hackernews', provider: 'stub-free', async search({ query }) { calls.push(`hn:${query}`); return []; } };
+    const getAdapter = (p: string) => (p === 'reddit' ? reddit : hn);
+
+    const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: getAdapter as never });
+    expect(calls.sort()).toEqual(['hn:good one', 'hn:quiet one', 'reddit:good one']);
+    expect(res.status).toBe('succeeded');
+    expect(res.errors).toEqual([expect.objectContaining({ provider: 'allowance', platform: 'reddit', message: expect.stringContaining('300 searches') })]);
+    let { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).single();
+    expect(usage!.searches).toBe(300);
+
+    // Used up: no paid searches at all, free sources still run.
+    calls.length = 0;
+    await runScan(db, ws.id, { trigger: 'manual', getAdapter: getAdapter as never });
+    expect(calls.sort()).toEqual(['hn:good one', 'hn:quiet one']);
+
+    // A search that fails doesn't count.
+    await db.from('usage_counters').update({ searches: 0 }).eq('user_id', u.id).eq('period', period);
+    const broken: SourceAdapter = { platform: 'reddit', provider: 'stub-broken', cost: 1, async search() { throw new Error('rate limited'); } };
+    await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => (p === 'reddit' ? broken : hn)) as never });
+    ({ data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).single());
+    expect(usage!.searches).toBe(0);
   });
 
   it('keeps late-indexed posts from providers that look back further than the last scan', async () => {

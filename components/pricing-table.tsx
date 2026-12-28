@@ -21,6 +21,7 @@ export function planFeatures(plan: PlanTier): { label: string; included: boolean
     { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)}`, included: true },
     { label: `${p.draftsPerMonth.toLocaleString()} AI reply drafts / month`, included: true },
     { label: platformsLabel(plan), included: true },
+    { label: `${p.searchesPerMonth.toLocaleString('en-US')} searches / month on Reddit, X and LinkedIn`, included: true },
     { label: 'Instant Slack & Discord alerts', included: p.alerts },
     { label: p.seats > 1 ? `${p.seats} team seats` : 'Team seats', included: p.seats > 1 },
   ];

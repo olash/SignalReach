@@ -69,10 +69,13 @@ describe('plans', () => {
     expect(effectivePlan({ plan: 'pro', plan_status: 'expired', plan_ends_at: null }, now)).toBe('free');
     expect(effectivePlan({ plan: 'pro', plan_status: 'unpaid', plan_ends_at: null }, now)).toBe('free');
   });
-  it('keeps LinkedIn and alerts off the free plan', () => {
-    expect(planLimits('free').platforms).not.toContain('linkedin');
+  it('gives every plan every platform, and paid plans more searches and alerts', () => {
+    for (const plan of ['free', 'pro', 'agency'] as const) expect(planLimits(plan).platforms).toContain('linkedin');
     expect(planLimits('free').alerts).toBe(false);
-    expect(planLimits('pro').platforms).toContain('linkedin');
+    expect(planLimits('free').searchesPerMonth).toBeLessThan(planLimits('pro').searchesPerMonth);
+    expect(planLimits('pro').searchesPerMonth).toBeLessThan(planLimits('agency').searchesPerMonth);
+    // A free workspace's full scan (5 keywords on Reddit, X and LinkedIn) fits many times over.
+    expect(planLimits('free').searchesPerMonth / (planLimits('free').keywordsPerWorkspace * 3)).toBeGreaterThanOrEqual(15);
     expect(planLimits(undefined).name).toBe('Free');
   });
   it('describes intervals', () => {

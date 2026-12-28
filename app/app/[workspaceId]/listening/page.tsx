@@ -40,9 +40,12 @@ export default async function ListeningPage({ params }: { params: Promise<{ work
         platforms: ownerLimits.platforms,
         interval: describeInterval(ownerLimits.scanIntervalMinutes),
         manualScans: ownerLimits.manualScansPerMonth,
+        searches: ownerLimits.searchesPerMonth,
         planName: ownerLimits.name,
       }}
       manualScansUsed={usage.manualScans}
+      // Searches count against the workspace owner's plan; only the owner can see the counter.
+      searchesUsed={workspace.owner_id === user.id ? usage.searches : null}
       available={availablePlatforms()}
     />
   );

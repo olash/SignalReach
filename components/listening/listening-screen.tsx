@@ -67,6 +67,7 @@ export function ListeningScreen({
   searchStats,
   limits,
   manualScansUsed,
+  searchesUsed,
   available,
 }: {
   workspace: { id: string; platforms: Platform[]; minScore: number; excludedCommunities: string[]; lastScanAt: string | null; nextScanAt: string | null };
@@ -74,8 +75,9 @@ export function ListeningScreen({
   keywords: Keyword[];
   runs: Run[];
   searchStats: SearchStat[];
-  limits: { keywords: number; platforms: Platform[]; interval: string; manualScans: number; planName: string };
+  limits: { keywords: number; platforms: Platform[]; interval: string; manualScans: number; searches: number; planName: string };
   manualScansUsed: number;
+  searchesUsed: number | null;
   available: Record<Platform, boolean>;
 }) {
   const router = useRouter();
@@ -307,6 +309,13 @@ export function ListeningScreen({
               <Row label="Last scan" value={workspace.lastScanAt ? ago(workspace.lastScanAt) : 'Never'} />
               <Row label="Next automatic scan" value={workspace.nextScanAt ? timeUntil(workspace.nextScanAt) : 'Soon'} />
               <Row label="Manual scans this month" value={`${manualScansUsed} / ${limits.manualScans}`} />
+              <Row
+                label="Searches this month"
+                value={searchesUsed === null ? `${limits.searches.toLocaleString('en-US')} a month` : `${searchesUsed.toLocaleString('en-US')} / ${limits.searches.toLocaleString('en-US')}`}
+              />
+              <p className="text-xs text-muted" data-testid="search-allowance">
+                One search is one keyword on Reddit, X or LinkedIn, so a scan uses {includes.length} × the ones you have on. Hacker News and Bluesky are free and unlimited.
+              </p>
             </CardBody>
           </Card>
 

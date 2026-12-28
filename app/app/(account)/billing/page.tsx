@@ -19,7 +19,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       endsAt={profile.plan_ends_at}
       portalUrl={profile.ls_portal_url}
       usage={{ ...usage, workspaces: workspaces.filter((w) => w.owner_id === user.id).length }}
-      limits={{ drafts: limits.draftsPerMonth, manualScans: limits.manualScansPerMonth, workspaces: limits.workspaces }}
+      limits={{ drafts: limits.draftsPerMonth, manualScans: limits.manualScansPerMonth, searches: limits.searchesPerMonth, workspaces: limits.workspaces }}
       billingConfigured={isBillingConfigured()}
       intent={sp.plan === 'pro' || sp.plan === 'agency' ? sp.plan : null}
       upgraded={sp.upgraded === '1'}

@@ -42,8 +42,8 @@ export function BillingScreen({
   renewsAt: string | null;
   endsAt: string | null;
   portalUrl: string | null;
-  usage: { drafts: number; manualScans: number; workspaces: number };
-  limits: { drafts: number; manualScans: number; workspaces: number };
+  usage: { drafts: number; manualScans: number; searches: number; workspaces: number };
+  limits: { drafts: number; manualScans: number; searches: number; workspaces: number };
   billingConfigured: boolean;
   intent: 'pro' | 'agency' | null;
   upgraded: boolean;
@@ -117,6 +117,7 @@ export function BillingScreen({
             <CardBody className="space-y-4">
               <Meter label="AI reply drafts" used={usage.drafts} limit={limits.drafts} />
               <Meter label="Manual scans" used={usage.manualScans} limit={limits.manualScans} />
+              <Meter label="Searches on Reddit, X and LinkedIn" used={usage.searches} limit={limits.searches} />
               <Meter label="Workspaces" used={usage.workspaces} limit={limits.workspaces} />
             </CardBody>
           </Card>

@@ -25,7 +25,7 @@ export function Sidebar({
   user: { name: string | null; email: string; avatar: string | null };
   plan: PlanTier;
   limits: { drafts: number; workspaces: number; name: string };
-  usage: { drafts: number; manualScans: number };
+  usage: { drafts: number; manualScans: number; searches: number };
   workspaces: WsItem[];
   currentId: string | null;
   inWorkspace: boolean;
@@ -166,7 +166,7 @@ export function Sidebar({
           </div>
           {plan !== 'agency' && (
             <Link href="/app/billing" className="mt-3 block text-xs font-semibold text-lemon underline-offset-4 hover:underline">
-              {plan === 'free' ? 'Upgrade for more drafts, LinkedIn & alerts →' : 'Upgrade to Agency →'}
+              {plan === 'free' ? 'Upgrade for more searches, drafts & alerts →' : 'Upgrade to Agency →'}
             </Link>
           )}
         </div>

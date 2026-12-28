@@ -163,14 +163,14 @@ isOneToOne: false
                   ]
                 },"usage_counters": {
                   Row: {
-                    "drafts": number,"manual_scans": number,"period": string,"user_id": string
+                    "drafts": number,"manual_scans": number,"period": string,"searches": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "drafts"?: number,"manual_scans"?: number,"period": string,"user_id": string
+                    "drafts"?: number,"manual_scans"?: number,"period": string,"searches"?: number,"user_id": string
                   }
                   Update: {
-                    "drafts"?: number,"manual_scans"?: number,"period"?: string,"user_id"?: string
+                    "drafts"?: number,"manual_scans"?: number,"period"?: string,"searches"?: number,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -297,6 +297,12 @@ isOneToOne: false
                            },
 "effective_plan":
 { Args: { "p": Omit<Database["public"]['Tables']["profiles"]['Row'], Database["public"]['Tables']["profiles"]['ComputedFields']> }; Returns: Database["public"]['Enums']["plan_tier"]
+                           },
+"release_searches":
+{ Args: { "p_count": number,"p_user": string }; Returns: undefined
+                           },
+"reserve_searches":
+{ Args: { "p_limit": number,"p_user": string,"p_want": number }; Returns: number
                            },
 "workspace_daily_stats":
 { Args: { "p_days"?: number,"p_workspace": string }; Returns: {

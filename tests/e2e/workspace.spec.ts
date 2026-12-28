@@ -96,9 +96,11 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   await chip.getByRole('button', { name: 'Remove posthog alternative' }).click();
   await expect(chip).toHaveCount(0);
 
-  // Free plan: LinkedIn is locked.
-  await expect(page.getByRole('switch', { name: 'LinkedIn' })).toHaveCount(0);
-  await expect(page.getByLabel('Upgrade to unlock')).toBeVisible();
+  // Free plan: every platform is available, with a monthly search allowance.
+  await expect(page.getByRole('switch', { name: 'LinkedIn' })).toBeVisible();
+  await expect(page.getByLabel('Upgrade to unlock')).toHaveCount(0);
+  await expect(page.getByText('Searches this month')).toBeVisible();
+  await expect(page.getByTestId('search-allowance')).toContainText('Hacker News and Bluesky are free');
 
   // Fill to the 5-keyword limit, then the input disables.
   for (let i = 0; i < 6; i++) {

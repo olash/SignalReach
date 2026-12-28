@@ -1,7 +1,7 @@
 const ITEMS = [
   {
     q: 'Where does SignalReach look?',
-    a: 'Reddit, X (Twitter, beta), Hacker News and Bluesky on every plan, plus LinkedIn posts (beta) on Pro and Agency. Before anything reaches the AI, SignalReach drops sellers, job ads, articles and posts that aren\'t asking for anything. Scans run automatically on a schedule, and you can trigger one any time.',
+    a: 'Reddit, X (Twitter, beta), LinkedIn (beta), Hacker News and Bluesky, on every plan. Each plan includes a monthly number of searches on Reddit, X and LinkedIn; Hacker News and Bluesky are unlimited. Before anything reaches the AI, SignalReach drops sellers, job ads, articles and posts that aren\'t asking for anything. Scans run automatically on a schedule, and you can trigger one any time.',
   },
   {
     q: 'Does it post for me?',

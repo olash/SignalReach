@@ -12,6 +12,12 @@ export interface PlanLimits {
   /** Minutes between automatic scans. */
   scanIntervalMinutes: number;
   manualScansPerMonth: number;
+  /**
+   * Paid searches a month, across all of the owner's workspaces. A search is one keyword on
+   * Reddit, X or LinkedIn and costs one ScrapeCreators credit. Hacker News and Bluesky are free
+   * and don't count. When it runs out, those three platforms pause until the 1st.
+   */
+  searchesPerMonth: number;
   platforms: Platform[];
   alerts: boolean;
   seats: number;
@@ -27,7 +33,9 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     draftsPerMonth: 15,
     scanIntervalMinutes: 24 * 60,
     manualScansPerMonth: 10,
-    platforms: ['reddit', 'twitter', 'hackernews', 'bluesky'],
+    // 5 keywords × 3 paid platforms = 15 a scan; quiet keywords back off, so daily scans fit.
+    searchesPerMonth: 300,
+    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
     alerts: false,
     seats: 1,
   },
@@ -40,6 +48,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     draftsPerMonth: 250,
     scanIntervalMinutes: 6 * 60,
     manualScansPerMonth: 200,
+    searchesPerMonth: 3000,
     platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
     alerts: true,
     seats: 1,
@@ -53,6 +62,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     draftsPerMonth: 1000,
     scanIntervalMinutes: 60,
     manualScansPerMonth: 1000,
+    searchesPerMonth: 15000,
     platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
     alerts: true,
     seats: 10,

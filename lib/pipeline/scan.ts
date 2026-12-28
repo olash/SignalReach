@@ -2,7 +2,7 @@ import { scorePosts, type OfferProfile, type PostToScore } from '@/lib/ai';
 import { env } from '@/lib/env';
 import { sendWebhookAlert, type AlertSignal } from '@/lib/notify';
 import { effectivePlan, planLimits } from '@/lib/plans';
-import type { Platform } from '@/lib/platforms';
+import { PLATFORM_META, type Platform } from '@/lib/platforms';
 import { getAdapter as defaultGetAdapter, type SourceAdapter, type SourcePost } from '@/lib/sources';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/lib/supabase/database.types';
@@ -127,7 +127,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     }
 
     const platforms = (ws.platforms as Platform[]).filter((p) => limits.platforms.includes(p));
-    const jobs: Job[] = [];
+    let jobs: Job[] = [];
     for (const platform of platforms) {
       const adapter = getAdapter(platform);
       if (!adapter) {
@@ -150,6 +150,43 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       }
     }
 
+    // Paid searches come out of the account owner's monthly allowance. If it runs short, the
+    // searches that have been finding things go first; free sources always run.
+    const paidCost = (list: Job[]) => list.reduce((n, j) => n + (j.adapter.cost ?? 0), 0);
+    const paid = jobs.filter((j) => (j.adapter.cost ?? 0) > 0);
+    const want = paidCost(paid);
+    let reserved = 0;
+    if (want > 0) {
+      const { data: granted, error } = await db.rpc('reserve_searches', { p_user: ws.owner_id, p_want: want, p_limit: limits.searchesPerMonth });
+      if (error) {
+        // Fail open: a counter outage shouldn't stop scans. The next scan counts again.
+        console.error(`reserve_searches failed for ${workspaceId}: ${error.message}`);
+      } else {
+        reserved = granted ?? 0;
+        if (reserved < want) {
+          const streak = (j: Job) => stats.get(statsKey(j.platform, j.keyword))?.empty_streak ?? 0;
+          let budget = reserved;
+          const keep = new Set<Job>();
+          for (const j of [...paid].sort((a, b) => streak(a) - streak(b))) {
+            const cost = j.adapter.cost ?? 0;
+            if (cost <= budget) {
+              keep.add(j);
+              budget -= cost;
+            }
+          }
+          const dropped = paid.filter((j) => !keep.has(j));
+          jobs = jobs.filter((j) => (j.adapter.cost ?? 0) === 0 || keep.has(j));
+          const names = [...new Set(dropped.map((j) => PLATFORM_META[j.platform].label))].join(', ');
+          const resumes = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+          errors.push({
+            platform: dropped[0].platform,
+            provider: 'allowance',
+            message: `This month's ${limits.searchesPerMonth.toLocaleString('en-US')} searches on the ${limits.name} plan are used up, so ${dropped.length} search${dropped.length === 1 ? '' : 'es'} on ${names} didn't run. They start again on ${resumes}. Free sources keep running.`,
+          });
+        }
+      }
+    }
+
     // 1. Fetch
     const found = new Map<string, { post: SourcePost; jobs: Job[]; inWindow: Job[] }>();
     await mapWithConcurrency(jobs, 4, async (job) => {
@@ -169,6 +206,13 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         errors.push({ platform: job.platform, provider: job.adapter.provider, keyword: job.keyword, message: (err as Error).message.slice(0, 300) });
       }
     });
+
+    // Searches that failed never reached the provider's meter, so give them back.
+    const failed = paidCost(jobs.filter((j) => !j.ok && (j.adapter.cost ?? 0) > 0));
+    if (reserved > 0 && failed > 0) {
+      const { error } = await db.rpc('release_searches', { p_user: ws.owner_id, p_count: Math.min(failed, reserved) });
+      if (error) console.error(`release_searches failed for ${workspaceId}: ${error.message}`);
+    }
 
     // 2–3. Dedupe, then filter: time window, keywords, exclusions, and what kind of post it is.
     // Everything here is free; only what survives reaches the AI.
@@ -299,7 +343,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     throw err;
   }
 
-  const sourceErrors = errors.filter((e) => e.provider !== 'none' && e.provider !== 'alerts');
+  const sourceErrors = errors.filter((e) => !['none', 'alerts', 'allowance'].includes(e.provider));
   const status: ScanSummary['status'] =
     sourceErrors.length === 0 ? 'succeeded' : fetched > 0 ? 'partial' : 'failed';
   await finish(status);
