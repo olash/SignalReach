@@ -33,7 +33,6 @@ export const env = {
   geminiModel: () => read('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite',
   geminiScoringModel: () => read('GEMINI_SCORING_MODEL') ?? 'gemini-3.1-flash-lite',
 
-  twitterApiIoKey: () => read('TWITTERAPI_IO_KEY'),
   scrapeCreatorsKey: () => read('SCRAPECREATORS_API_KEY'),
   redditClientId: () => read('REDDIT_CLIENT_ID'),
   redditClientSecret: () => read('REDDIT_CLIENT_SECRET'),

@@ -17,7 +17,8 @@ export function normalize(text: string): string {
     .trim();
 }
 
-function tokens(term: string): string[] {
+/** The meaningful words of a keyword: lowercased, stopwords and one-letter words removed. */
+export function keywordTokens(term: string): string[] {
   return normalize(term)
     .split(' ')
     .map((t) => t.replace(/^[.'-]+|[.'-]+$/g, ''))
@@ -35,7 +36,7 @@ export function keywordMatches(text: string, keyword: string): boolean {
   const phrase = normalize(keyword);
   if (!phrase) return false;
   if (containsWord(hay, phrase)) return true;
-  const words = tokens(keyword);
+  const words = keywordTokens(keyword);
   if (words.length === 0) return false;
   return words.every((w) => containsWord(hay, w));
 }

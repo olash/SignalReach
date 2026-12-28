@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
   title: { default: 'SignalReach: find people already asking for what you sell', template: '%s · SignalReach' },
   description:
-    'SignalReach reads Reddit, X, LinkedIn, Hacker News and Bluesky for people asking for what you sell, highlights the line that matters and helps you reply while it is still warm.',
+    'SignalReach reads Reddit, LinkedIn, Hacker News and Bluesky for people asking for what you sell, highlights the line that matters and helps you reply while it is still warm.',
   openGraph: { type: 'website', siteName: 'SignalReach' },
 };
 

@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import hn from '../fixtures/hn-search.json';
-import tw from '../fixtures/twitterapi-search.json';
 import rd from '../fixtures/reddit-search.json';
 import sc from '../fixtures/scrapecreators-reddit.json';
 import bs from '../fixtures/bluesky-search.json';
 import li from '../fixtures/unipile-linkedin.json';
+import scli from '../fixtures/scrapecreators-linkedin.json';
 import { hackerNewsAdapter, isJobSeekerPost, mapHnHit } from '@/lib/sources/hackernews';
-import { buildTwitterQuery, mapTweet, twitterApiIoAdapter, xSinceOperator } from '@/lib/sources/twitter';
-import { extractRedditPosts, mapRedditPost, redditScrapeCreatorsAdapter } from '@/lib/sources/reddit';
+import { extractRedditPosts, mapRedditPost, redditScrapeCreatorsAdapter, redditSearchQuery } from '@/lib/sources/reddit';
 import { mapBskyPost } from '@/lib/sources/bluesky';
-import { linkedInUnipileAdapter, mapLinkedInPost } from '@/lib/sources/linkedin';
+import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter, mapLinkedInPost, mapScrapeCreatorsLinkedInPost } from '@/lib/sources/linkedin';
 import { fetchJson, htmlToText, toIso } from '@/lib/sources/http';
 import { mockPostsFor } from '@/lib/sources/mock';
 import { getAdapter } from '@/lib/sources';
@@ -81,27 +80,6 @@ describe('Hacker News (real recorded response)', () => {
   });
 });
 
-describe('X via TwitterAPI.io', () => {
-  it('formats the since operator', () => {
-    expect(xSinceOperator(new Date('2026-12-09T05:06:07Z'))).toBe('since:2026-12-09_05:06:07_UTC');
-    expect(buildTwitterQuery('looking for a CRM', since)).toBe('"looking for a CRM" since:2026-12-09_00:00:00_UTC -filter:retweets');
-    expect(buildTwitterQuery('crm', since)).toBe('crm since:2026-12-09_00:00:00_UTC -filter:retweets');
-  });
-  it('maps tweets and drops ones without ids', () => {
-    const posts = tw.tweets.map((t) => mapTweet(t)).filter(Boolean);
-    expect(posts).toHaveLength(2);
-    expect(posts[0]).toMatchObject({ externalId: '1868123456789012345', authorHandle: 'maya_builds', authorUrl: 'https://x.com/maya_builds', engagement: { likes: 4, replies: 7, reposts: 0 } });
-    expect(posts[1]!.url).toBe('https://x.com/ops_daniel/status/1868123456789099999');
-  });
-  it('sends the API key header', async () => {
-    vi.stubEnv('TWITTERAPI_IO_KEY', 'test-key');
-    fetchMock.mockResolvedValue(jsonResponse(tw));
-    const posts = await twitterApiIoAdapter.search({ query: 'crm', since, limit: 10 });
-    expect(posts).toHaveLength(2);
-    expect(fetchMock.mock.calls[0][1].headers['X-API-Key']).toBe('test-key');
-  });
-});
-
 describe('Reddit', () => {
   it('extracts posts from an official listing and skips NSFW/removed', () => {
     const posts = extractRedditPosts(rd).map(mapRedditPost).filter(Boolean);
@@ -119,6 +97,14 @@ describe('Reddit', () => {
     const posts = await redditScrapeCreatorsAdapter.search({ query: 'pipedrive alternative', since, limit: 10 });
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ community: 'r/SaaS', engagement: { score: 30, replies: 22 } });
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('query')).toBe('pipedrive AND alternative');
+  });
+  it('searches for every meaningful word, the same rule the keyword filter uses', () => {
+    expect(redditSearchQuery('looking for a web developer')).toBe('looking AND web AND developer');
+    expect(redditSearchQuery('recommend a CRM')).toBe('recommend AND crm');
+    expect(redditSearchQuery('crm')).toBe('crm');
+    expect(redditSearchQuery('"exact phrase please"')).toBe('"exact phrase please"');
+    expect(redditSearchQuery('hubspot OR pipedrive')).toBe('hubspot OR pipedrive');
   });
 });
 
@@ -127,6 +113,35 @@ describe('Bluesky', () => {
     const posts = bs.posts.map((p) => mapBskyPost(p as never)).filter(Boolean);
     expect(posts).toHaveLength(1);
     expect(posts[0]!.url).toBe('https://bsky.app/profile/nadia.bsky.social/post/3lbx2k7yyy');
+  });
+});
+
+describe('LinkedIn via ScrapeCreators', () => {
+  it('maps posts and skips ones without text', () => {
+    const posts = scli.posts.map((p) => mapScrapeCreatorsLinkedInPost(p)).filter(Boolean);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      externalId: 'urn:li:activity:7409990001112223334',
+      authorHandle: 'priya-ramdas',
+      authorName: 'Priya Ramdas',
+      authorUrl: 'https://www.linkedin.com/in/priya-ramdas',
+      authorAvatar: 'https://media.example.com/priya.jpg',
+      postedAt: '2026-12-23T09:15:00.000Z',
+      engagement: { likes: 14, replies: 6 },
+    });
+  });
+  it('sends the key, asks for recent posts and always looks back a week', async () => {
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    fetchMock.mockResolvedValue(jsonResponse(scli));
+    const posts = await linkedInScrapeCreatorsAdapter.search({ query: 'looking for a web developer', since: new Date(Date.now() - 3 * 864e5), limit: 10 });
+    expect(posts).toHaveLength(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    const u = new URL(url);
+    expect(u.pathname).toBe('/v1/linkedin/search/posts');
+    expect(u.searchParams.get('query')).toBe('looking for a web developer');
+    expect(u.searchParams.get('date_posted')).toBe('last-week');
+    expect(init.headers['x-api-key']).toBe('k');
+    expect(linkedInScrapeCreatorsAdapter.minLookbackMs).toBe(7 * 24 * 3600 * 1000);
   });
 });
 
@@ -161,9 +176,20 @@ describe('provider selection', () => {
     vi.stubEnv('REDDIT_CLIENT_SECRET', 'secret');
     expect(getAdapter('reddit')?.provider).toBe('reddit-official');
   });
-  it('returns null for unconfigured paid platforms but always has HN', () => {
+  it('turns LinkedIn on with the ScrapeCreators key, and prefers Unipile when it is set up', () => {
     vi.stubEnv('SIGNALREACH_DEMO_MODE', '');
-    vi.stubEnv('TWITTERAPI_IO_KEY', '');
+    vi.stubEnv('UNIPILE_DSN', '');
+    expect(getAdapter('linkedin')).toBeNull();
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    expect(getAdapter('linkedin')?.provider).toBe('scrapecreators');
+    vi.stubEnv('UNIPILE_DSN', 'api9.unipile.com:13999');
+    vi.stubEnv('UNIPILE_API_KEY', 'k');
+    vi.stubEnv('UNIPILE_ACCOUNT_ID', 'acc_1');
+    expect(getAdapter('linkedin')?.provider).toBe('unipile');
+  });
+  it('has no X provider for now but always has HN', () => {
+    vi.stubEnv('SIGNALREACH_DEMO_MODE', '');
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
     expect(getAdapter('twitter')).toBeNull();
     expect(getAdapter('hackernews')?.provider).toBe('hn-algolia');
   });

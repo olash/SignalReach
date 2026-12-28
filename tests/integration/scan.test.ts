@@ -86,6 +86,33 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     expect(res.inserted).toBe(1);
   });
 
+  it('keeps late-indexed posts from providers that look back further than the last scan', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    await db.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
+    const ws = await createWorkspace(u.id, { platforms: ['linkedin'] });
+    await db.from('keywords').insert({ workspace_id: ws.id, term: 'crm' });
+    await db.from('workspaces').update({ last_scan_at: new Date(Date.now() - 3600 * 1000).toISOString() }).eq('id', ws.id);
+    const fiveDaysAgo = new Date(Date.now() - 5 * 864e5).toISOString();
+    const seen: Date[] = [];
+    const late = (minLookbackMs?: number): SourceAdapter => ({
+      platform: 'linkedin',
+      provider: 'stub',
+      minLookbackMs,
+      async search({ since }) {
+        seen.push(since);
+        return [post('linkedin', minLookbackMs ? 'late-kept' : 'late-dropped', 'Can anyone recommend a CRM for a small agency?', { postedAt: fiveDaysAgo })];
+      },
+    });
+    // Without a look-back, a 5-day-old post is outside "since the last scan" and is dropped.
+    const plain = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => late() });
+    expect(plain.inserted).toBe(0);
+    await db.from('workspaces').update({ last_scan_at: new Date(Date.now() - 3600 * 1000).toISOString() }).eq('id', ws.id);
+    const wide = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => late(7 * 864e5) });
+    expect(wide.inserted).toBe(1);
+    expect(Date.now() - seen[1].getTime()).toBeGreaterThanOrEqual(7 * 864e5 - 60_000);
+  });
+
   it('works end to end with the built-in demo sources', async () => {
     const u = await createUser();
     const db = adminClient();

@@ -6,6 +6,13 @@ import { cn } from '@/lib/utils';
 
 const ORDER: PlanTier[] = ['free', 'pro', 'agency'];
 
+function platformsLabel(plan: PlanTier): string {
+  const list = PLANS[plan].platforms;
+  const live = list.filter((x) => !PLATFORM_META[x].comingSoon).map((x) => PLATFORM_META[x].short);
+  const soon = list.filter((x) => PLATFORM_META[x].comingSoon).map((x) => PLATFORM_META[x].short);
+  return soon.length ? `${live.join(', ')} · ${soon.join(', ')} coming soon` : live.join(', ');
+}
+
 export function planFeatures(plan: PlanTier): { label: string; included: boolean }[] {
   const p = PLANS[plan];
   return [
@@ -13,7 +20,7 @@ export function planFeatures(plan: PlanTier): { label: string; included: boolean
     { label: `${p.keywordsPerWorkspace} keywords per workspace`, included: true },
     { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)}`, included: true },
     { label: `${p.draftsPerMonth.toLocaleString()} AI reply drafts / month`, included: true },
-    { label: p.platforms.length === 5 ? 'All 5 platforms incl. LinkedIn' : p.platforms.map((x) => PLATFORM_META[x].short).join(', '), included: true },
+    { label: platformsLabel(plan), included: true },
     { label: 'Instant Slack & Discord alerts', included: p.alerts },
     { label: p.seats > 1 ? `${p.seats} team seats` : 'Team seats', included: p.seats > 1 },
   ];

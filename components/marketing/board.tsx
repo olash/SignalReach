@@ -41,8 +41,8 @@ export const CONVOS: Convo[] = [
     note: 'budget + deadline',
   },
   {
-    platform: 'twitter',
-    where: '@mayabuilds',
+    platform: 'bluesky',
+    where: '@mayabuilds.bsky.social',
     when: '38m',
     score: 86,
     intent: 'competitor_pain',
@@ -82,8 +82,8 @@ export const CONVOS: Convo[] = [
     text: ['Bakery owner here. ', 'Who do you use for bookkeeping that actually answers emails?', ''],
   },
   {
-    platform: 'twitter',
-    where: '@devonships',
+    platform: 'linkedin',
+    where: 'Devon Okafor',
     when: '6h',
     score: 83,
     intent: 'hiring',
@@ -154,11 +154,11 @@ export function ConversationBoard() {
       </div>
       <QuoteCard tone="lilac">
         <p className="font-display text-[26px] font-extrabold leading-[1.02] tracking-[-0.022em]">
-          5 networks.
+          4 networks.
           <br />1 inbox.
           <br />0 doomscrolling.
         </p>
-        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, X, LinkedIn, Hacker News and Bluesky, read for you on a schedule.</p>
+        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, LinkedIn, Hacker News and Bluesky, read for you on a schedule.</p>
       </QuoteCard>
       <ConvoCard c={CONVOS[1]} />
       <DraftCard />

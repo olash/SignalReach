@@ -2,10 +2,81 @@ import { env } from '@/lib/env';
 import { fetchJson, num, str, toIso } from './http';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
-// LinkedIn has no public post-search API. This beta adapter uses Unipile, which searches through
-// a LinkedIn account connected to your Unipile workspace (UNIPILE_ACCOUNT_ID).
+// LinkedIn has no public post-search API. Two providers are supported:
+//
+// - ScrapeCreators (default, pay per search): finds public posts through Google's index, then
+//   reads the public post page. 1 credit per search, no LinkedIn account needed. Posts appear
+//   once Google has indexed them, which can take a day or two, so searches look back a week.
+// - Unipile (optional, ~€49/month): searches LinkedIn directly through a LinkedIn account you
+//   connect in Unipile (UNIPILE_ACCOUNT_ID). More complete and immediate, but LinkedIn
+//   rate-limits accounts that search heavily, so keep volumes modest.
+//
+// When both are configured, Unipile wins (see lib/sources/index.ts).
+
+// ─── ScrapeCreators ─────────────────────────────────────────────────────────
+// Docs: https://docs.scrapecreators.com/v1/linkedin/search/posts
+
+/** Shape of one post in ScrapeCreators' /v1/linkedin/search/posts response. */
+export interface ScrapeCreatorsLinkedInPost {
+  activityUrn?: string;
+  contentUrn?: string;
+  url?: string;
+  datePublished?: string;
+  description?: string;
+  author?: { name?: string; url?: string; image?: unknown; followers?: number };
+  likeCount?: number;
+  commentCount?: number;
+}
+
+export function mapScrapeCreatorsLinkedInPost(p: ScrapeCreatorsLinkedInPost): SourcePost | null {
+  const id = str(p.activityUrn) ?? str(p.contentUrn) ?? str(p.url);
+  const text = str(p.description);
+  if (!id || !text) return null;
+  const authorUrl = str(p.author?.url);
+  return {
+    platform: 'linkedin',
+    externalId: id,
+    url: str(p.url) ?? `https://www.linkedin.com/feed/update/${id}`,
+    title: null,
+    content: text,
+    authorHandle: authorUrl?.match(/linkedin\.com\/(?:in|company)\/([^/?#]+)/)?.[1] ?? null,
+    authorName: str(p.author?.name),
+    authorUrl,
+    authorAvatar: typeof p.author?.image === 'string' ? str(p.author.image) : null,
+    community: null,
+    postedAt: toIso(p.datePublished),
+    engagement: { likes: num(p.likeCount), replies: num(p.commentCount) },
+  };
+}
+
+function scrapeCreatorsDateWindow(since: Date): 'last-day' | 'last-week' | 'last-month' {
+  const hours = (Date.now() - since.getTime()) / 36e5;
+  if (hours <= 24) return 'last-day';
+  if (hours <= 24 * 7) return 'last-week';
+  return 'last-month';
+}
+
+export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
+  platform: 'linkedin',
+  provider: 'scrapecreators',
+  // Google indexes LinkedIn posts late, so always look back a week. Posts already stored are
+  // skipped before scoring, so the overlap costs nothing beyond the search itself.
+  minLookbackMs: 7 * 24 * 3600 * 1000,
+  async search({ query, since, limit, signal }: SearchParams) {
+    const params = new URLSearchParams({ query, date_posted: scrapeCreatorsDateWindow(since) });
+    const data = await fetchJson<{ posts?: ScrapeCreatorsLinkedInPost[] }>(
+      `https://api.scrapecreators.com/v1/linkedin/search/posts?${params}`,
+      { provider: 'scrapecreators', headers: { 'x-api-key': env.scrapeCreatorsKey()! }, signal },
+    );
+    return (data.posts ?? [])
+      .map(mapScrapeCreatorsLinkedInPost)
+      .filter((p): p is SourcePost => p !== null)
+      .slice(0, limit);
+  },
+};
+
+// ─── Unipile ────────────────────────────────────────────────────────────────
 // Docs: https://developer.unipile.com — "Search" endpoint, category "posts".
-// Keep volumes modest: LinkedIn rate-limits accounts that search heavily.
 
 interface UnipilePost {
   id?: string;

@@ -26,8 +26,13 @@ export interface SearchParams {
 
 export interface SourceAdapter {
   platform: Platform;
-  /** Provider id, e.g. "twitterapi.io". Shown in scan logs. */
+  /** Provider id, e.g. "scrapecreators". Shown in scan logs. */
   provider: string;
+  /**
+   * For providers that surface posts late (e.g. through a search engine's index): always search
+   * at least this far back, whatever the time since the last scan.
+   */
+  minLookbackMs?: number;
   search(params: SearchParams): Promise<SourcePost[]>;
 }
 

@@ -1,7 +1,7 @@
 const ITEMS = [
   {
     q: 'Where does SignalReach look?',
-    a: 'Reddit, X (Twitter), Hacker News and Bluesky on every plan, plus LinkedIn posts (beta) on Pro and Agency. Scans run automatically on a schedule, and you can trigger one any time.',
+    a: 'Reddit, Hacker News and Bluesky on every plan, plus LinkedIn posts (beta) on Pro and Agency. X (Twitter) is coming soon. Scans run automatically on a schedule, and you can trigger one any time.',
   },
   {
     q: 'Does it post for me?',

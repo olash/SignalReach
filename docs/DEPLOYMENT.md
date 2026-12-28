@@ -74,11 +74,11 @@ Each platform turns on once its keys are present. The Listening page shows platf
 |---|---|---|
 | Hacker News | Nothing: the Algolia API is free. | Free |
 | Bluesky | Create a dedicated account, then **Settings → App passwords**. Set `BLUESKY_IDENTIFIER` and `BLUESKY_APP_PASSWORD`. | Free |
-| X / Twitter | Sign up at TwitterAPI.io and set `TWITTERAPI_IO_KEY`. | ~$0.15 per 1k tweets |
-| Reddit | Apply for commercial Data API access (Reddit's Responsible Builder Policy). Until you're approved, use ScrapeCreators (`SCRAPECREATORS_API_KEY`). When both are set, the official API wins. | Pay as you go |
-| LinkedIn (beta) | Connect one LinkedIn account in Unipile. Set `UNIPILE_DSN`, `UNIPILE_API_KEY` and `UNIPILE_ACCOUNT_ID`. Searches run as that account, so keep volumes modest. | ~€49/mo |
+| X / Twitter | Not available yet. TwitterAPI.io shut down in December 2026; X shows "Coming soon" until a new adapter is added in `lib/sources`. | — |
+| Reddit | Apply for commercial Data API access (Reddit's Responsible Builder Policy). Until you're approved, use ScrapeCreators (`SCRAPECREATORS_API_KEY`). When both are set, the official API wins. | ScrapeCreators: 1 credit per search (~$1.90 per 1k) |
+| LinkedIn (beta) | The same `SCRAPECREATORS_API_KEY` turns it on. ScrapeCreators finds public posts through Google's index, so posts can appear a day or two late; scans look back a week to catch them. For direct, immediate search, connect a LinkedIn account in Unipile and set `UNIPILE_DSN`, `UNIPILE_API_KEY` and `UNIPILE_ACCOUNT_ID` (Unipile wins when both are set). | ScrapeCreators: 1 credit per search. Unipile: ~€49/mo |
 
-The adapters for TwitterAPI.io, ScrapeCreators and Unipile were built from those providers' documentation and tested against recorded fixtures. Run one live scan with real keys to confirm, and check the Listening → Recent scans log for any errors.
+Reddit and LinkedIn through ScrapeCreators were tested live in December 2026. A search is one keyword on one platform, so a scan costs (keywords × paid platforms) credits.
 
 ## 5. Billing (Lemon Squeezy)
 

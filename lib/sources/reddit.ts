@@ -1,4 +1,5 @@
 import { env } from '@/lib/env';
+import { keywordTokens } from '@/lib/pipeline/matching';
 import { fetchJson, num, str, toIso } from './http';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
@@ -47,6 +48,20 @@ export function mapRedditPost(p: RedditPost): SourcePost | null {
     postedAt: toIso(p.created_utc ?? p.created),
     engagement: { score: num(p.score ?? p.ups), replies: num(p.num_comments) },
   };
+}
+
+/**
+ * Reddit search matches any of the words and ranks loosely, so "looking for a web developer"
+ * returns posts that mention just one of them, which the keyword filter then throws away.
+ * Requiring every meaningful word matches the filter's own rule (see keywordMatches), so each
+ * paid search returns posts that can actually be used. Quoted phrases and explicit operators
+ * are passed through untouched.
+ */
+export function redditSearchQuery(keyword: string): string {
+  const k = keyword.trim();
+  if (/["()]|\b(AND|OR|NOT)\b/.test(k)) return k;
+  const words = keywordTokens(k);
+  return words.length > 1 ? words.join(' AND ') : k;
 }
 
 function redditTimeWindow(since: Date): string {
@@ -104,7 +119,7 @@ export const redditOfficialAdapter: SourceAdapter = {
   async search({ query, since, limit, signal }: SearchParams) {
     const token = await getRedditToken(signal);
     const params = new URLSearchParams({
-      q: query,
+      q: redditSearchQuery(query),
       sort: 'new',
       t: redditTimeWindow(since),
       limit: String(Math.min(limit, 100)),
@@ -125,7 +140,7 @@ export const redditScrapeCreatorsAdapter: SourceAdapter = {
   platform: 'reddit',
   provider: 'scrapecreators',
   async search({ query, since, limit, signal }: SearchParams) {
-    const params = new URLSearchParams({ query, sort: 'new', timeframe: redditTimeWindow(since) });
+    const params = new URLSearchParams({ query: redditSearchQuery(query), sort: 'new', timeframe: redditTimeWindow(since) });
     const data = await fetchJson(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
       provider: 'scrapecreators',
       headers: { 'x-api-key': env.scrapeCreatorsKey()! },

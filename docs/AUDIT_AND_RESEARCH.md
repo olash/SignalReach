@@ -4,6 +4,8 @@ _Prepared 16 Dec 2026. Pricing comes from 2026 third-party comparison articles (
 
 ---
 
+> **Update, December 2026:** TwitterAPI.io shut down, so X has no provider for now. LinkedIn now uses ScrapeCreators by default (1 credit per search, tested live), with Unipile as an option.
+
 ## 1. What exists today
 
 | Layer | What's there |

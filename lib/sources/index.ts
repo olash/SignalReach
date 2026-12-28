@@ -2,10 +2,9 @@ import { env } from '@/lib/env';
 import { PLATFORMS, type Platform } from '@/lib/platforms';
 import { blueskyAdapter, isBlueskyConfigured } from './bluesky';
 import { hackerNewsAdapter } from './hackernews';
-import { linkedInUnipileAdapter } from './linkedin';
+import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter } from './linkedin';
 import { createMockAdapter } from './mock';
 import { redditOfficialAdapter, redditScrapeCreatorsAdapter } from './reddit';
-import { twitterApiIoAdapter } from './twitter';
 import type { SourceAdapter } from './types';
 
 export type { SourceAdapter, SourcePost, SearchParams } from './types';
@@ -22,9 +21,13 @@ export function getAdapter(platform: Platform): SourceAdapter | null {
       if (env.scrapeCreatorsKey()) return redditScrapeCreatorsAdapter;
       return null;
     case 'twitter':
-      return env.twitterApiIoKey() ? twitterApiIoAdapter : null;
+      // No provider for now: TwitterAPI.io shut down in December 2026, and ScrapeCreators' X
+      // search can't sort by newest or filter by date. Add an adapter here to switch X back on.
+      return null;
     case 'linkedin':
-      return env.unipileDsn() && env.unipileApiKey() && env.unipileAccountId() ? linkedInUnipileAdapter : null;
+      if (env.unipileDsn() && env.unipileApiKey() && env.unipileAccountId()) return linkedInUnipileAdapter;
+      if (env.scrapeCreatorsKey()) return linkedInScrapeCreatorsAdapter;
+      return null;
     case 'hackernews':
       return hackerNewsAdapter;
     case 'bluesky':

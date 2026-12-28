@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "credits_remaining": 80,
+  "credits_charged": 1,
+  "query": "looking for a web developer",
+  "posts": [
+    {
+      "activityUrn": "urn:li:activity:7409990001112223334",
+      "contentUrn": "urn:li:share:7409990001112223335",
+      "url": "https://www.linkedin.com/posts/priya-ramdas_looking-for-a-web-developer-activity-7409990001112223334-AbCd",
+      "datePublished": "2026-12-23T09:15:00.000Z",
+      "description": "Looking for an experienced web developer to rebuild our marketing site and a small dashboard. Immediate start, remote is fine.",
+      "media": null,
+      "images": [],
+      "image": null,
+      "author": { "name": "Priya Ramdas", "url": "https://www.linkedin.com/in/priya-ramdas", "image": "https://media.example.com/priya.jpg", "followers": 812 },
+      "comments": [],
+      "likeCount": 14,
+      "commentCount": 6
+    },
+    {
+      "activityUrn": "urn:li:activity:7409990001112229999",
+      "url": "https://www.linkedin.com/posts/northwind-labs_activity-7409990001112229999-XyZw",
+      "datePublished": "2026-12-26T16:40:00.000Z",
+      "description": "",
+      "author": { "name": "Northwind Labs", "url": "https://www.linkedin.com/company/northwind-labs" },
+      "likeCount": 3,
+      "commentCount": 0
+    }
+  ],
+  "cursor": "next-page-token"
+}

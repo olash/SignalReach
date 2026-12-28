@@ -83,12 +83,18 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     const since = scanWindowStart(ws.last_scan_at, now);
     const platforms = (ws.platforms as Platform[]).filter((p) => limits.platforms.includes(p));
     const jobs: { platform: Platform; adapter: SourceAdapter; keyword: string }[] = [];
+    // Some providers surface posts late, so they get a wider window than "since the last scan".
+    const windowStart = new Map<Platform, Date>();
     for (const platform of platforms) {
       const adapter = getAdapter(platform);
       if (!adapter) {
         errors.push({ platform, provider: 'none', message: 'No data provider is configured for this platform' });
         continue;
       }
+      const start = adapter.minLookbackMs
+        ? new Date(Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs))
+        : since;
+      windowStart.set(platform, start);
       for (const keyword of includes) jobs.push({ platform, adapter, keyword });
     }
 
@@ -96,7 +102,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     const raw: SourcePost[] = [];
     await mapWithConcurrency(jobs, 4, async (job) => {
       try {
-        const posts = await job.adapter.search({ query: job.keyword, since, limit: opts.perQueryLimit ?? 25 });
+        const posts = await job.adapter.search({ query: job.keyword, since: windowStart.get(job.platform) ?? since, limit: opts.perQueryLimit ?? 25 });
         raw.push(...posts);
       } catch (err) {
         errors.push({ platform: job.platform, provider: job.adapter.provider, keyword: job.keyword, message: (err as Error).message.slice(0, 300) });
@@ -112,7 +118,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     type Candidate = SourcePost & { matched: string[] };
     const candidates: Candidate[] = [];
     for (const p of unique.values()) {
-      if (p.postedAt && new Date(p.postedAt) < since) continue;
+      if (p.postedAt && new Date(p.postedAt) < (windowStart.get(p.platform) ?? since)) continue;
       const text = `${p.title ?? ''}\n${p.content}`;
       if (text.trim().length < 15) continue;
       const hits = matchedKeywords(text, includes);
