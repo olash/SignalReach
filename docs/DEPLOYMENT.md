@@ -59,8 +59,10 @@ Create a Gemini API key in Google AI Studio and set `GEMINI_API_KEY`.
 
 | Variable | Default |
 |---|---|
-| `GEMINI_MODEL` | `gemini-3.8-flash` |
-| `GEMINI_SCORING_MODEL` | same as `GEMINI_MODEL`; set it separately to score with a cheaper model |
+| `GEMINI_MODEL` (reply drafts) | `gemini-3.5-flash-lite` |
+| `GEMINI_SCORING_MODEL` (post scoring) | `gemini-3.1-flash-lite` |
+
+Both defaults are Flash-Lite models, Gemini's cheapest, and both have a free tier. Free-tier quotas are counted per model, so using two models doubles the free daily allowance. On the free tier Google may use prompts to improve its products; turning on billing stops that.
 
 If Gemini errors on a batch, that batch falls back to heuristic scoring, so a scan never loses posts.
 

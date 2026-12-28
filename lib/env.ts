@@ -28,8 +28,10 @@ export const env = {
   demoMode: () => read('SIGNALREACH_DEMO_MODE') === '1' || read('SIGNALREACH_DEMO_MODE') === 'true',
 
   geminiApiKey: () => read('GEMINI_API_KEY'),
-  geminiModel: () => read('GEMINI_MODEL') ?? 'gemini-3.8-flash',
-  geminiScoringModel: () => read('GEMINI_SCORING_MODEL') ?? read('GEMINI_MODEL') ?? 'gemini-3.8-flash',
+  // Flash-Lite models: the cheapest Gemini tier, and both have a free tier. Free-tier quotas are
+  // counted per model, so drafting and scoring on different models doubles the free allowance.
+  geminiModel: () => read('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite',
+  geminiScoringModel: () => read('GEMINI_SCORING_MODEL') ?? 'gemini-3.1-flash-lite',
 
   twitterApiIoKey: () => read('TWITTERAPI_IO_KEY'),
   scrapeCreatorsKey: () => read('SCRAPECREATORS_API_KEY'),
