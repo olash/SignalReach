@@ -106,7 +106,8 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
     if (await input.isDisabled()) break;
     await input.fill(`limit test ${i}`);
     await input.press('Enter');
-    await page.waitForTimeout(400);
+    // Wait for the saved keyword to come back from the server before checking the limit again.
+    await expect(page.getByRole('listitem').filter({ hasText: `limit test ${i}` })).toBeVisible();
   }
   await expect(page.getByText(/at your plan.s keyword limit/)).toBeVisible();
 

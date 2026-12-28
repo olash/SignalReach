@@ -5,10 +5,12 @@ import sc from '../fixtures/scrapecreators-reddit.json';
 import bs from '../fixtures/bluesky-search.json';
 import li from '../fixtures/unipile-linkedin.json';
 import scli from '../fixtures/scrapecreators-linkedin.json';
+import scx from '../fixtures/scrapecreators-x.json';
 import { hackerNewsAdapter, isJobSeekerPost, mapHnHit } from '@/lib/sources/hackernews';
 import { extractRedditPosts, mapRedditPost, redditScrapeCreatorsAdapter, redditSearchQuery } from '@/lib/sources/reddit';
 import { mapBskyPost } from '@/lib/sources/bluesky';
 import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter, mapLinkedInPost, mapScrapeCreatorsLinkedInPost } from '@/lib/sources/linkedin';
+import { mapScrapeCreatorsTweet, xScrapeCreatorsAdapter, xSearchQuery } from '@/lib/sources/twitter';
 import { fetchJson, htmlToText, toIso } from '@/lib/sources/http';
 import { mockPostsFor } from '@/lib/sources/mock';
 import { getAdapter } from '@/lib/sources';
@@ -97,14 +99,50 @@ describe('Reddit', () => {
     const posts = await redditScrapeCreatorsAdapter.search({ query: 'pipedrive alternative', since, limit: 10 });
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ community: 'r/SaaS', engagement: { score: 30, replies: 22 } });
-    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('query')).toBe('pipedrive AND alternative');
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('query')).toBe(redditSearchQuery('pipedrive alternative'));
   });
-  it('searches for every meaningful word, the same rule the keyword filter uses', () => {
-    expect(redditSearchQuery('looking for a web developer')).toBe('looking AND web AND developer');
-    expect(redditSearchQuery('recommend a CRM')).toBe('recommend AND crm');
-    expect(redditSearchQuery('crm')).toBe('crm');
+  it('asks for the subject and a request word in the title, and no seller phrases', () => {
+    const asks = '(title:need OR title:needed OR title:looking OR title:seeking OR title:recommend OR title:recommendations OR title:hiring OR title:hire OR title:anyone OR title:advice OR title:help OR title:alternative OR title:alternatives OR title:suggestions OR title:switching OR title:frustrated)';
+    const sells = 'NOT title:"for hire" NOT title:offering NOT title:"hire me"';
+    expect(redditSearchQuery('looking for a web developer')).toBe(`(title:web OR title:website) AND (title:developer OR title:dev) AND ${asks} ${sells}`);
+    expect(redditSearchQuery('recommend a CRM')).toBe(`title:crm AND ${asks} ${sells}`);
+    expect(redditSearchQuery('crm', ['my portfolio', 'say "hi"'])).toBe(`title:crm AND ${asks} ${sells} NOT "my portfolio" NOT "say hi"`);
     expect(redditSearchQuery('"exact phrase please"')).toBe('"exact phrase please"');
     expect(redditSearchQuery('hubspot OR pipedrive')).toBe('hubspot OR pipedrive');
+  });
+  it('stays under Reddit\'s query length limit', () => {
+    const q = redditSearchQuery('custom business software', Array.from({ length: 5 }, (_, i) => `a fairly long exclude phrase number ${i} here`));
+    expect(q.length).toBeLessThanOrEqual(512);
+  });
+});
+
+describe('X (ScrapeCreators)', () => {
+  it('maps posts, keeps the long text, drops reposts and picture links', () => {
+    const posts = scx.posts.map((p) => mapScrapeCreatorsTweet(p as never)).filter(Boolean);
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toMatchObject({
+      platform: 'twitter',
+      externalId: '1870000000000000001',
+      url: 'https://x.com/cafeowner_demo/status/1870000000000000001',
+      authorHandle: 'cafeowner_demo',
+      authorName: 'Demo Cafe',
+      postedAt: '2026-12-23T14:05:00.000Z',
+      engagement: { likes: 4, replies: 6, reposts: 1 },
+      hasLink: false,
+    });
+    expect(posts[0]!.content).not.toContain('t.co');
+    expect(posts[1]!.content).toBe('Need a website for your business? We build fast sites in 7 days. Full packages from $499 https://studio.example.com');
+    expect(posts[1]!.hasLink).toBe(true);
+  });
+  it('searches the keyword without reposts or exclude phrases', async () => {
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    fetchMock.mockResolvedValue(jsonResponse(scx));
+    const posts = await xScrapeCreatorsAdapter.search({ query: 'need a website developer', since, limit: 10, exclude: ['for hire'] });
+    expect(posts).toHaveLength(2);
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe('/v1/twitter/search/posts');
+    expect(url.searchParams.get('query')).toBe('need a website developer -filter:retweets -"for hire"');
+    expect(xSearchQuery('crm', ['a "quoted" one'])).toBe('crm -filter:retweets -"a quoted one"');
   });
 });
 
@@ -187,11 +225,21 @@ describe('provider selection', () => {
     vi.stubEnv('UNIPILE_ACCOUNT_ID', 'acc_1');
     expect(getAdapter('linkedin')?.provider).toBe('unipile');
   });
-  it('has no X provider for now but always has HN', () => {
+  it('turns X on with the ScrapeCreators key and always has HN', () => {
+    vi.stubEnv('SIGNALREACH_DEMO_MODE', '');
+    vi.stubEnv('SCRAPECREATORS_API_KEY', '');
+    expect(getAdapter('twitter')).toBeNull();
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    expect(getAdapter('twitter')?.provider).toBe('scrapecreators');
+    expect(getAdapter('hackernews')?.provider).toBe('hn-algolia');
+  });
+  it('marks paid providers so scheduled scans can skip quiet searches', () => {
     vi.stubEnv('SIGNALREACH_DEMO_MODE', '');
     vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
-    expect(getAdapter('twitter')).toBeNull();
-    expect(getAdapter('hackernews')?.provider).toBe('hn-algolia');
+    expect(getAdapter('reddit')?.cost).toBe(1);
+    expect(getAdapter('twitter')?.cost).toBe(1);
+    expect(getAdapter('linkedin')?.cost).toBe(1);
+    expect(getAdapter('hackernews')?.cost ?? 0).toBe(0);
   });
 });
 

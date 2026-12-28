@@ -8,7 +8,8 @@ import { SourceError, type SearchParams, type SourceAdapter, type SourcePost } f
 interface BskyPost {
   uri: string;
   author?: { handle?: string; displayName?: string; avatar?: string };
-  record?: { text?: string; createdAt?: string };
+  record?: { text?: string; createdAt?: string; facets?: { features?: { $type?: string }[] }[] };
+  embed?: { $type?: string };
   likeCount?: number;
   replyCount?: number;
   repostCount?: number;
@@ -53,6 +54,9 @@ export function mapBskyPost(p: BskyPost): SourcePost | null {
     community: null,
     postedAt: toIso(p.record?.createdAt ?? p.indexedAt),
     engagement: { likes: num(p.likeCount), replies: num(p.replyCount), reposts: num(p.repostCount) },
+    hasLink:
+      (p.record?.facets ?? []).some((f) => (f.features ?? []).some((x) => x.$type === 'app.bsky.richtext.facet#link')) ||
+      /external/.test(p.embed?.$type ?? ''),
   };
 }
 

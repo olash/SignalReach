@@ -4,7 +4,7 @@ _Prepared 16 Dec 2026. Pricing comes from 2026 third-party comparison articles (
 
 ---
 
-> **Update, December 2026:** TwitterAPI.io shut down, so X has no provider for now. LinkedIn now uses ScrapeCreators by default (1 credit per search, tested live), with Unipile as an option.
+> **Update, December 2026:** TwitterAPI.io shut down. X and LinkedIn now use ScrapeCreators (1 credit per search each, tested live), with Unipile as an option for LinkedIn. X search there returns ranked results rather than the newest, so X is marked beta. Scans also filter posts before scoring and skip paid searches that keep finding nothing (see `lib/pipeline/quality.ts` and `search_stats`).
 
 ## 1. What exists today
 

@@ -35,6 +35,14 @@ Score from 0 to 100:
 - 15–39: Weak relevance — the keyword appears in passing, or the author is unlikely to ever buy.
 - 0–14: Not a lead — the author is SELLING or promoting something similar (including freelancers or agencies advertising their own services when the business also sells services), job seekers, spam, news, jokes, or off-topic.
 
+Common traps (score these 0–14 unless the post clearly says otherwise):
+- Adverts written as questions: "Need a website for your business?" followed by what the author sells.
+- Employment job ads (salary, full-time, benefits, "join our team") when the business sells projects or software, not staff.
+- People looking for a co-founder, business partner or commission-only sales help.
+- Articles, listicles, guides and "top 10" posts, even when they mention buying.
+- Requests that are already filled or closed.
+- Asking for feedback, testers or upvotes on the author's own project.
+
 Intent label (pick one): ${INTENTS.join(', ')}.
 - buying: ready to choose or pay for a product now
 - recommendation: asking for recommendations or alternatives

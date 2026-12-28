@@ -11,10 +11,16 @@ import { chunk, mapWithConcurrency, timeAgo, truncate } from '@/lib/utils';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('keyword matching', () => {
-  it('matches exact phrases and all-words', () => {
+  it('matches exact phrases and the subject words close together', () => {
     expect(keywordMatches('Can anyone recommend a CRM for agencies?', 'recommend a CRM')).toBe(true);
     expect(keywordMatches('Which CRM would you recommend for us?', 'recommend a CRM')).toBe(true);
-    expect(keywordMatches('I love my crm', 'recommend a CRM')).toBe(false);
+    // Asking words are optional here; whether a post asks is the quality filter's job.
+    expect(keywordMatches('We need a WordPress developer for our website', 'need a website developer')).toBe(true);
+    expect(keywordMatches('Website development help wanted', 'need a website developer')).toBe(true);
+    expect(keywordMatches('I love my crm', 'hubspot crm')).toBe(false);
+    // The same words scattered through a long post are not a match.
+    const scattered = `Our website is old. ${'We spent the year on other things. '.repeat(8)} A developer friend helped.`;
+    expect(keywordMatches(scattered, 'need a website developer')).toBe(false);
   });
   it('respects word boundaries', () => {
     expect(keywordMatches('Our scrm tool', 'crm')).toBe(false);

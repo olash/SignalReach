@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { addKeywords, removeKeyword, suggestMoreKeywords, updateWorkspace } from '@/lib/actions/workspace';
+import { SCAN_FILTER_LABEL, type ScanFilterReason } from '@/lib/pipeline/quality';
 import { PLATFORMS, PLATFORM_META, type Platform } from '@/lib/platforms';
 import { ago, cn, timeUntil } from '@/lib/utils';
 
@@ -32,8 +33,30 @@ interface Run {
   fetched: number;
   matched: number;
   inserted: number;
+  filtered: Partial<Record<ScanFilterReason, number>> | null;
+  skipped: number | null;
   errors: { platform?: string; provider?: string; query?: string; message: string }[];
   created_at: string;
+}
+interface SearchStat {
+  platform: Platform;
+  term: string;
+  searches: number;
+  useful: number;
+  empty_streak: number;
+  next_search_at: string | null;
+}
+
+/** Keywords whose every search keeps finding nothing useful: scheduled scans check them less often. */
+function quietKeywords(stats: SearchStat[]): Map<string, number> {
+  const byTerm = new Map<string, SearchStat[]>();
+  for (const s of stats) byTerm.set(s.term, [...(byTerm.get(s.term) ?? []), s]);
+  const quiet = new Map<string, number>();
+  for (const [term, rows] of byTerm) {
+    const streak = Math.min(...rows.map((r) => r.empty_streak));
+    if (streak >= 2) quiet.set(term, streak);
+  }
+  return quiet;
 }
 
 export function ListeningScreen({
@@ -41,6 +64,7 @@ export function ListeningScreen({
   canEdit,
   keywords,
   runs,
+  searchStats,
   limits,
   manualScansUsed,
   available,
@@ -49,6 +73,7 @@ export function ListeningScreen({
   canEdit: boolean;
   keywords: Keyword[];
   runs: Run[];
+  searchStats: SearchStat[];
   limits: { keywords: number; platforms: Platform[]; interval: string; manualScans: number; planName: string };
   manualScansUsed: number;
   available: Record<Platform, boolean>;
@@ -64,6 +89,7 @@ export function ListeningScreen({
   const [suggestions, setSuggestions] = useState<{ keywords: string[]; negativeKeywords: string[] } | null>(null);
   const [suggesting, startSuggest] = useTransition();
   const [saving, startSave] = useTransition();
+  const quiet = quietKeywords(searchStats);
   const filtersDirty = minScore !== workspace.minScore || excluded.join('|') !== workspace.excludedCommunities.join('|');
 
   async function add(terms: string[], kind: 'include' | 'exclude') {
@@ -123,7 +149,15 @@ export function ListeningScreen({
               }
             />
             <CardBody className="space-y-4">
-              <KeywordList items={includes} onRemove={remove} tone="include" />
+              <KeywordList items={includes} onRemove={remove} tone="include" quiet={quiet} />
+              {quiet.size > 0 && (
+                <p className="flex items-start gap-1.5 text-xs text-muted" data-testid="quiet-keywords">
+                  <Clock className="mt-px h-3.5 w-3.5 shrink-0" weight="bold" />
+                  <span>
+                    Keywords marked with a clock haven&apos;t found a useful post lately, so automatic scans check them less often to save searches. Scan now always checks everything. Try rewording them the way a buyer would ask.
+                  </span>
+                </p>
+              )}
               <AddKeyword onAdd={(t) => add(t, 'include')} disabled={includes.length >= limits.keywords} placeholder="e.g. need a landing page designer" testId="add-keyword" />
               {includes.length >= limits.keywords && (
                 <p className="text-xs text-muted">
@@ -252,7 +286,7 @@ export function ListeningScreen({
                         {PLATFORM_META[p].label}
                         {PLATFORM_META[p].beta && <Badge tone="lilac">beta</Badge>}
                       </p>
-                      {(locked || unavailable) && <p className="text-xs text-muted">{unavailable ? 'Coming soon' : 'Pro and Agency'}</p>}
+                      {(locked || unavailable) && <p className="text-xs text-muted">{unavailable ? 'Not connected yet' : 'Pro and Agency'}</p>}
                     </div>
                     {locked && !unavailable ? (
                       <Link href="/app/billing" aria-label="Upgrade to unlock" className="rounded-full p-1.5 hover:bg-ink/[0.06]">
@@ -288,8 +322,11 @@ export function ListeningScreen({
                     <span className="ml-auto text-2xs text-muted">{ago(r.created_at)}</span>
                   </div>
                   <p className="mt-0.5 pl-6 text-2xs text-muted">
-                    {r.status === 'queued' || r.status === 'running' ? 'In progress…' : `${r.fetched} fetched · ${r.matched} matched · ${r.inserted} new`}
+                    {r.status === 'queued' || r.status === 'running'
+                      ? 'In progress…'
+                      : `${r.fetched} fetched · ${r.matched} matched · ${r.inserted} new${r.skipped ? ` · ${r.skipped} quiet search${r.skipped === 1 ? '' : 'es'} skipped` : ''}`}
                   </p>
+                  <FilteredSummary filtered={r.filtered} />
                   {r.errors.filter((e) => e.provider !== 'none').length > 0 && (
                     <details className="mt-1 pl-6 text-2xs font-semibold text-ink">
                       <summary className="cursor-pointer">{r.errors.length} issue{r.errors.length === 1 ? '' : 's'}</summary>
@@ -313,6 +350,27 @@ export function ListeningScreen({
   );
 }
 
+/** What the free checks removed before the AI saw anything. */
+function FilteredSummary({ filtered }: { filtered: Run['filtered'] }) {
+  const rows = Object.entries(filtered ?? {})
+    .filter(([, n]) => (n ?? 0) > 0)
+    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)) as [ScanFilterReason, number][];
+  const total = rows.reduce((sum, [, n]) => sum + n, 0);
+  if (!total) return null;
+  return (
+    <details className="mt-1 pl-6 text-2xs text-muted">
+      <summary className="cursor-pointer font-semibold text-ink">{total} filtered out</summary>
+      <ul className="mt-1 space-y-0.5">
+        {rows.map(([reason, n]) => (
+          <li key={reason}>
+            {n} {SCAN_FILTER_LABEL[reason] ?? reason}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between">
@@ -330,7 +388,7 @@ function RunIcon({ status }: { status: Run['status'] }) {
   return <XCircle className="h-4 w-4 text-danger" weight="fill" aria-label="Failed" />;
 }
 
-function KeywordList({ items, onRemove, tone }: { items: Keyword[]; onRemove: (id: string) => void; tone: 'include' | 'exclude' }) {
+function KeywordList({ items, onRemove, tone, quiet }: { items: Keyword[]; onRemove: (id: string) => void; tone: 'include' | 'exclude'; quiet?: Map<string, number> }) {
   if (!items.length) return <p className="text-[13px] text-muted">None yet.</p>;
   return (
     <ul className="flex flex-wrap gap-1.5">
@@ -342,6 +400,11 @@ function KeywordList({ items, onRemove, tone }: { items: Keyword[]; onRemove: (i
             tone === 'include' ? 'bg-lemon text-ink' : 'bg-ink/[0.06] text-muted line-through decoration-ink/30',
           )}
         >
+          {quiet?.has(k.term) && (
+            <span title={`No useful posts in the last ${quiet.get(k.term)} searches`} className="inline-flex">
+              <Clock className="h-3.5 w-3.5 opacity-70" weight="bold" aria-label={`Quiet: no useful posts in the last ${quiet.get(k.term)} searches`} />
+            </span>
+          )}
           {k.term}
           <button onClick={() => onRemove(k.id)} className="rounded-full p-1 opacity-60 hover:bg-ink/10 hover:opacity-100" aria-label={`Remove ${k.term}`}>
             <X className="h-3 w-3" weight="bold" />

@@ -74,7 +74,7 @@ export default function Landing() {
                 Find buyers who are <Hl animate>already asking for you</Hl>
               </h1>
               <p className="mt-6 max-w-[56ch] text-[17px] leading-relaxed text-muted sm:text-lg">
-                SignalReach reads Reddit, LinkedIn, Hacker News and Bluesky for people ready to buy, hire or switch. It highlights the line that
+                SignalReach reads Reddit, X, LinkedIn, Hacker News and Bluesky for people ready to buy, hire or switch. It highlights the line that
                 matters, scores it, and helps you reply while the thread is still warm.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -152,7 +152,7 @@ export default function Landing() {
                 </div>
               </div>
             </Step>
-            <Step n="2" title="It reads the noise for you" bg="bg-mint" body="Posts from four networks are read against your offer, scored 0–100 and given a reason you can check.">
+            <Step n="2" title="It reads the noise for you" bg="bg-mint" body="Posts from five networks are read against your offer, scored 0–100 and given a reason you can check.">
               <ul className="space-y-1.5 rounded-2xl bg-panel p-3.5 text-[13px] shadow-card">
                 <li className="text-faint line-through decoration-ink/40">Hiring! Remote, unpaid internship…</li>
                 <li className="text-faint line-through decoration-ink/40">Check out my new course 🚀</li>

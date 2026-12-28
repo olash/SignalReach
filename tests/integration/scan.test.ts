@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runScan } from '@/lib/pipeline/scan';
+import { nextSearchAt, runScan } from '@/lib/pipeline/scan';
 import type { SourceAdapter, SourcePost } from '@/lib/sources';
 import { adminClient, createUser, createWorkspace } from '../helpers/db';
 
@@ -111,6 +111,97 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     const wide = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => late(7 * 864e5) });
     expect(wide.inserted).toBe(1);
     expect(Date.now() - seen[1].getTime()).toBeGreaterThanOrEqual(7 * 864e5 - 60_000);
+  });
+
+  it('drops sellers, job ads and non-requests before scoring, and records why', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['reddit'] });
+    await db.from('keywords').insert({ workspace_id: ws.id, term: 'need a website developer' });
+    const reddit: SourceAdapter = {
+      platform: 'reddit',
+      provider: 'stub',
+      async search() {
+        return [
+          post('reddit', 'lead', 'Can anyone recommend a website developer for our bakery? Budget around $800.', { title: 'Need a web developer' }),
+          post('reddit', 'seller', "Hey everyone, I'm currently offering affordable website development. DM me if you need a site."),
+          post('reddit', 'job', 'We are hiring a full-time website developer. Salary $60k-$80k per year. Apply now.'),
+          post('reddit', 'talk', 'Website developer salaries went up this year according to a new survey.'),
+          post('reddit', 'scattered', `My website broke. ${'Lots of unrelated text here. '.repeat(10)} My cousin is a developer.`),
+        ];
+      },
+    };
+    const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => reddit });
+    expect(res.inserted).toBe(1);
+    expect(res.filtered).toEqual({ seller: 1, job_ad: 1, no_request: 1, no_match: 1 });
+    const { data: run } = await db.from('scan_runs').select('filtered, skipped, matched').eq('id', res.scanRunId).single();
+    expect(run).toMatchObject({ filtered: { seller: 1, job_ad: 1, no_request: 1, no_match: 1 }, skipped: 0, matched: 1 });
+    const { data: stats } = await db.from('search_stats').select('*').eq('workspace_id', ws.id);
+    expect(stats).toEqual([expect.objectContaining({ platform: 'reddit', term: 'need a website developer', searches: 1, returned: 5, kept: 1, useful: 1, empty_streak: 0, next_search_at: null })]);
+  });
+
+  it('waits longer between scheduled paid searches that keep finding nothing, but never skips manual scans or free sources', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['reddit', 'hackernews'] });
+    await db.from('keywords').insert([{ workspace_id: ws.id, term: 'quiet keyword' }, { workspace_id: ws.id, term: 'busy keyword' }]);
+    const calls: string[] = [];
+    let fresh = 0;
+    const reddit: SourceAdapter = {
+      platform: 'reddit',
+      provider: 'stub',
+      cost: 1,
+      async search({ query }) {
+        calls.push(`reddit:${query}`);
+        // "busy keyword" finds a new request every time; "quiet keyword" never does.
+        return query === 'busy keyword' ? [post('reddit', `busy-${++fresh}`, 'Can anyone recommend a busy keyword service? Budget $500.')] : [];
+      },
+    };
+    const hn: SourceAdapter = { platform: 'hackernews', provider: 'stub-free', async search({ query }) { calls.push(`hn:${query}`); return []; } };
+    const getAdapter = (p: string) => (p === 'reddit' ? reddit : hn);
+    const scan = (trigger: 'schedule' | 'manual') => runScan(db, ws.id, { trigger, getAdapter: getAdapter as never });
+
+    await scan('schedule');
+    await scan('schedule');
+    let { data: quiet } = await db.from('search_stats').select('*').eq('workspace_id', ws.id).eq('platform', 'reddit').eq('term', 'quiet keyword').single();
+    expect(quiet!.empty_streak).toBe(2);
+    // Free plan scans daily, so the second empty search waits two days.
+    expect(Math.round((new Date(quiet!.next_search_at!).getTime() - new Date(quiet!.last_searched_at!).getTime()) / 36e5)).toBe(48);
+
+    calls.length = 0;
+    const third = await scan('schedule');
+    expect(third.skipped).toBe(1);
+    expect(calls.sort()).toEqual(['hn:busy keyword', 'hn:quiet keyword', 'reddit:busy keyword']);
+    const { data: run } = await db.from('scan_runs').select('skipped').eq('id', third.scanRunId).single();
+    expect(run!.skipped).toBe(1);
+
+    calls.length = 0;
+    const manual = await scan('manual');
+    expect(manual.skipped).toBe(0);
+    expect(calls).toContain('reddit:quiet keyword');
+    ({ data: quiet } = await db.from('search_stats').select('*').eq('workspace_id', ws.id).eq('platform', 'reddit').eq('term', 'quiet keyword').single());
+    expect(quiet!.empty_streak).toBe(3);
+    const { data: busy } = await db.from('search_stats').select('*').eq('workspace_id', ws.id).eq('platform', 'reddit').eq('term', 'busy keyword').single();
+    expect(busy).toMatchObject({ empty_streak: 0, next_search_at: null, searches: 4, useful: 4 });
+
+    // Removing a keyword forgets its history.
+    await db.from('keywords').delete().eq('workspace_id', ws.id).eq('term', 'quiet keyword');
+    await scan('manual');
+    const { data: left } = await db.from('search_stats').select('term').eq('workspace_id', ws.id).eq('term', 'quiet keyword');
+    expect(left).toEqual([]);
+  });
+
+  it('backs off 2, 4, 8 scan intervals, up to six days', () => {
+    const now = new Date('2026-12-28T00:00:00Z');
+    const hours = (streak: number, interval: number) => {
+      const at = nextSearchAt(streak, interval, now);
+      return at ? (at.getTime() - now.getTime()) / 36e5 : null;
+    };
+    expect(hours(1, 1440)).toBeNull();
+    expect(hours(2, 1440)).toBe(48);
+    expect(hours(3, 1440)).toBe(96);
+    expect(hours(4, 1440)).toBe(144);
+    expect(hours(3, 60)).toBe(4);
   });
 
   it('works end to end with the built-in demo sources', async () => {

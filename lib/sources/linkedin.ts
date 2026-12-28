@@ -59,6 +59,7 @@ function scrapeCreatorsDateWindow(since: Date): 'last-day' | 'last-week' | 'last
 export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
   platform: 'linkedin',
   provider: 'scrapecreators',
+  cost: 1,
   // Google indexes LinkedIn posts late, so always look back a week. Posts already stored are
   // skipped before scoring, so the overlap costs nothing beyond the search itself.
   minLookbackMs: 7 * 24 * 3600 * 1000,
@@ -130,6 +131,8 @@ function datePosted(since: Date): 'past_day' | 'past_week' | 'past_month' {
 export const linkedInUnipileAdapter: SourceAdapter = {
   platform: 'linkedin',
   provider: 'unipile',
+  // Unipile is a flat monthly fee, but LinkedIn rate-limits accounts that search a lot.
+  cost: 1,
   async search({ query, since, limit, signal }: SearchParams) {
     const dsn = env.unipileDsn()!.replace(/^https?:\/\//, '');
     const url = `https://${dsn}/api/v1/linkedin/search?account_id=${encodeURIComponent(env.unipileAccountId()!)}&limit=${Math.min(limit, 50)}`;

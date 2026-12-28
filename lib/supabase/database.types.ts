@@ -91,14 +91,14 @@ isOneToOne: false
                   ]
                 },"scan_runs": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"errors": NonNullable<Json>,"fetched": number,"finished_at": string | null,"id": string,"inserted": number,"matched": number,"started_at": string | null,"status": Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
+                    "created_at": string,"created_by": string | null,"errors": NonNullable<Json>,"fetched": number,"filtered": NonNullable<Json>,"finished_at": string | null,"id": string,"inserted": number,"matched": number,"skipped": number,"started_at": string | null,"status": Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
+                    "created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"filtered"?: NonNullable<Json>,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"skipped"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger"?: Database["public"]['Enums']["scan_trigger"],"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"filtered"?: NonNullable<Json>,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"skipped"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger"?: Database["public"]['Enums']["scan_trigger"],"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -109,6 +109,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "scan_runs_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"search_stats": {
+                  Row: {
+                    "empty_streak": number,"kept": number,"last_searched_at": string | null,"last_useful_at": string | null,"next_search_at": string | null,"platform": Database["public"]['Enums']["platform"],"returned": number,"searches": number,"term": string,"updated_at": string,"useful": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "empty_streak"?: number,"kept"?: number,"last_searched_at"?: string | null,"last_useful_at"?: string | null,"next_search_at"?: string | null,"platform": Database["public"]['Enums']["platform"],"returned"?: number,"searches"?: number,"term": string,"updated_at"?: string,"useful"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "empty_streak"?: number,"kept"?: number,"last_searched_at"?: string | null,"last_useful_at"?: string | null,"next_search_at"?: string | null,"platform"?: Database["public"]['Enums']["platform"],"returned"?: number,"searches"?: number,"term"?: string,"updated_at"?: string,"useful"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "search_stats_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"

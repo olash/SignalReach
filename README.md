@@ -1,6 +1,6 @@
 # SignalReach
 
-SignalReach watches Reddit, LinkedIn (beta), Hacker News and Bluesky for people asking for what you sell (X is coming soon). It scores each post's buying intent with AI and drafts a reply in your voice. You review the reply and post it yourself, then track the conversation through to won.
+SignalReach watches Reddit, X (beta), LinkedIn (beta), Hacker News and Bluesky for people asking for what you sell. It scores each post's buying intent with AI and drafts a reply in your voice. You review the reply and post it yourself, then track the conversation through to won.
 
 It is built for three kinds of seller, chosen at onboarding: **freelancers**, **agencies** (one workspace per client) and **SaaS** founders.
 
@@ -13,7 +13,7 @@ It is built for three kinds of seller, chosen at onboarding: **freelancers**, **
 
   | Platform | Source |
   |---|---|
-  | X | none yet (TwitterAPI.io shut down in December 2026) |
+  | X | ScrapeCreators (beta: ranked results, not newest first) |
   | Reddit | official API, or ScrapeCreators |
   | LinkedIn | ScrapeCreators, or Unipile |
   | Hacker News | Algolia |

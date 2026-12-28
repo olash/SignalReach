@@ -33,8 +33,8 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
     color: '#0F1419',
     replyLimit: 270,
     replyGuidance: 'X reply. Must be under 270 characters. Punchy, human, no hashtags, at most one emoji.',
-    // TwitterAPI.io shut down in December 2026. Remove this once a new X adapter is live.
-    comingSoon: true,
+    // ScrapeCreators' X search ranks by popularity, not date, so fewer fresh posts come through.
+    beta: true,
   },
   linkedin: {
     id: 'linkedin',

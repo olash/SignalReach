@@ -1,5 +1,5 @@
 import { env } from '@/lib/env';
-import { keywordTokens } from '@/lib/pipeline/matching';
+import { parseKeyword } from '@/lib/pipeline/matching';
 import { fetchJson, num, str, toIso } from './http';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
@@ -50,18 +50,41 @@ export function mapRedditPost(p: RedditPost): SourcePost | null {
   };
 }
 
+// Words buyers put in a post title. Reddit's search matches word forms, so "recommend" also
+// finds "recommendations".
+const TITLE_ASKS = ['need', 'needed', 'looking', 'seeking', 'recommend', 'recommendations', 'hiring', 'hire', 'anyone', 'advice', 'help', 'alternative', 'alternatives', 'suggestions', 'switching', 'frustrated'];
+// Title phrases that mark a seller. Searching without them costs nothing and frees result slots.
+const TITLE_SELLS = ['"for hire"', 'offering', '"hire me"'];
+// Spellings that mean the same thing (the keyword filter treats them as equal too).
+const TITLE_VARIANTS: Record<string, string[]> = { website: ['website', 'web'], web: ['web', 'website'], developer: ['developer', 'dev'], dev: ['dev', 'developer'] };
+
 /**
- * Reddit search matches any of the words and ranks loosely, so "looking for a web developer"
- * returns posts that mention just one of them, which the keyword filter then throws away.
- * Requiring every meaningful word matches the filter's own rule (see keywordMatches), so each
- * paid search returns posts that can actually be used. Quoted phrases and explicit operators
- * are passed through untouched.
+ * Builds the Reddit search for a keyword. A plain search matches the words anywhere in long
+ * posts and returns the newest 25, which in testing were almost never requests. This one asks
+ * for the keyword's subject in the title, a request word in the title ("need", "looking",
+ * "recommendations"...), and no seller phrases, so each paid search returns posts that ask for
+ * something. Quoted phrases and explicit operators are passed through untouched.
  */
-export function redditSearchQuery(keyword: string): string {
+export function redditSearchQuery(keyword: string, exclude: readonly string[] = []): string {
   const k = keyword.trim();
   if (/["()]|\b(AND|OR|NOT)\b/.test(k)) return k;
-  const words = keywordTokens(k);
-  return words.length > 1 ? words.join(' AND ') : k;
+  const { subject } = parseKeyword(k);
+  if (subject.length === 0) return k;
+  const subjectPart = subject
+    .map((w) => {
+      const forms = TITLE_VARIANTS[w] ?? [w];
+      return forms.length > 1 ? `(${forms.map((f) => `title:${f}`).join(' OR ')})` : `title:${w}`;
+    })
+    .join(' AND ');
+  let q = `${subjectPart} AND (${TITLE_ASKS.map((w) => `title:${w}`).join(' OR ')}) ${TITLE_SELLS.map((w) => `NOT title:${w}`).join(' ')}`;
+  for (const ex of exclude.slice(0, 5)) {
+    const phrase = ex.replace(/"/g, '').trim();
+    if (!phrase) continue;
+    // Reddit rejects very long queries.
+    if (q.length + phrase.length + 7 > 500) break;
+    q += ` NOT "${phrase}"`;
+  }
+  return q;
 }
 
 function redditTimeWindow(since: Date): string {
@@ -116,10 +139,11 @@ async function getRedditToken(signal?: AbortSignal): Promise<string> {
 export const redditOfficialAdapter: SourceAdapter = {
   platform: 'reddit',
   provider: 'reddit-official',
-  async search({ query, since, limit, signal }: SearchParams) {
+  cost: 1,
+  async search({ query, since, limit, exclude, signal }: SearchParams) {
     const token = await getRedditToken(signal);
     const params = new URLSearchParams({
-      q: redditSearchQuery(query),
+      q: redditSearchQuery(query, exclude),
       sort: 'new',
       t: redditTimeWindow(since),
       limit: String(Math.min(limit, 100)),
@@ -139,8 +163,9 @@ export const redditOfficialAdapter: SourceAdapter = {
 export const redditScrapeCreatorsAdapter: SourceAdapter = {
   platform: 'reddit',
   provider: 'scrapecreators',
-  async search({ query, since, limit, signal }: SearchParams) {
-    const params = new URLSearchParams({ query: redditSearchQuery(query), sort: 'new', timeframe: redditTimeWindow(since) });
+  cost: 1,
+  async search({ query, since, limit, exclude, signal }: SearchParams) {
+    const params = new URLSearchParams({ query: redditSearchQuery(query, exclude), sort: 'new', timeframe: redditTimeWindow(since) });
     const data = await fetchJson(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
       provider: 'scrapecreators',
       headers: { 'x-api-key': env.scrapeCreatorsKey()! },

@@ -7,7 +7,8 @@ import { getAdapter as defaultGetAdapter, type SourceAdapter, type SourcePost } 
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
-import { isCommunityExcluded, isExcluded, matchedKeywords } from './matching';
+import { isCommunityExcluded, isExcluded, matchedKeywords, parseKeyword } from './matching';
+import { assessPost, type ScanFilterReason } from './quality';
 
 type ScanTrigger = Database['public']['Enums']['scan_trigger'];
 
@@ -26,16 +27,48 @@ export interface ScanSummary {
   fetched: number;
   matched: number;
   inserted: number;
+  /** Posts removed before scoring, by reason. */
+  filtered: Partial<Record<ScanFilterReason, number>>;
+  /** Paid searches a scheduled scan skipped because they kept finding nothing useful. */
+  skipped: number;
   errors: { platform: Platform; provider: string; keyword?: string; message: string }[];
 }
 
 const MAX_LOOKBACK_MS = 7 * 24 * 3600 * 1000;
 const OVERLAP_MS = 2 * 3600 * 1000;
+/** The longest a scheduled scan waits before trying a quiet search again. */
+const MAX_BACKOFF_MS = 6 * 24 * 3600 * 1000;
+/** Scheduled runs drift by a few minutes; a search that is due within this is not skipped. */
+const SKIP_SLACK_MS = 30 * 60 * 1000;
 
 export function scanWindowStart(lastScanAt: string | null, now: Date): Date {
   const floor = now.getTime() - MAX_LOOKBACK_MS;
   if (!lastScanAt) return new Date(floor);
   return new Date(Math.max(floor, new Date(lastScanAt).getTime() - OVERLAP_MS));
+}
+
+/**
+ * When a paid search may run again on a schedule, after `emptyStreak` searches in a row found
+ * nothing useful: from the second empty search on, wait 2, 4, 8... scan intervals, up to 6 days.
+ * Manual scans always search.
+ */
+export function nextSearchAt(emptyStreak: number, intervalMinutes: number, now: Date): Date | null {
+  if (emptyStreak < 2) return null;
+  const wait = Math.min(MAX_BACKOFF_MS, intervalMinutes * 60_000 * 2 ** (emptyStreak - 1));
+  return new Date(now.getTime() + wait);
+}
+
+type SearchStats = Database['public']['Tables']['search_stats']['Row'];
+
+interface Job {
+  platform: Platform;
+  adapter: SourceAdapter;
+  keyword: string;
+  since: Date;
+  ok: boolean;
+  returned: number;
+  kept: number;
+  useful: number;
 }
 
 /**
@@ -74,58 +107,99 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
   let fetched = 0;
   let matched = 0;
   let inserted = 0;
+  let skipped = 0;
+  const filtered: ScanSummary['filtered'] = {};
 
   try {
     const { data: kwRows } = await db.from('keywords').select('term, kind').eq('workspace_id', workspaceId);
     const includes = (kwRows ?? []).filter((k) => k.kind === 'include').map((k) => k.term).slice(0, limits.keywordsPerWorkspace);
     const excludes = (kwRows ?? []).filter((k) => k.kind === 'exclude').map((k) => k.term);
 
-    const since = scanWindowStart(ws.last_scan_at, now);
+    // How each keyword has done on each platform. Optional: a scan still runs without it.
+    const stats = new Map<string, SearchStats>();
+    const statsKey = (platform: Platform, term: string) => `${platform}\u0000${term}`;
+    try {
+      const { data, error } = await db.from('search_stats').select('*').eq('workspace_id', workspaceId);
+      if (error) throw new Error(error.message);
+      for (const r of data ?? []) stats.set(statsKey(r.platform, r.term), r);
+    } catch (err) {
+      console.error(`search_stats read failed for ${workspaceId}: ${(err as Error).message}`);
+    }
+
     const platforms = (ws.platforms as Platform[]).filter((p) => limits.platforms.includes(p));
-    const jobs: { platform: Platform; adapter: SourceAdapter; keyword: string }[] = [];
-    // Some providers surface posts late, so they get a wider window than "since the last scan".
-    const windowStart = new Map<Platform, Date>();
+    const jobs: Job[] = [];
     for (const platform of platforms) {
       const adapter = getAdapter(platform);
       if (!adapter) {
         errors.push({ platform, provider: 'none', message: 'No data provider is configured for this platform' });
         continue;
       }
-      const start = adapter.minLookbackMs
-        ? new Date(Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs))
-        : since;
-      windowStart.set(platform, start);
-      for (const keyword of includes) jobs.push({ platform, adapter, keyword });
+      for (const keyword of includes) {
+        const st = stats.get(statsKey(platform, keyword));
+        // Credits are only saved where searches cost something; free sources always run.
+        const waiting = st?.next_search_at && new Date(st.next_search_at).getTime() - now.getTime() > SKIP_SLACK_MS;
+        if (opts.trigger === 'schedule' && (adapter.cost ?? 0) > 0 && waiting) {
+          skipped++;
+          continue;
+        }
+        // Each search covers the time since it last ran, so a skipped search catches up later.
+        let since = scanWindowStart(st?.last_searched_at ?? ws.last_scan_at, now);
+        // Some providers surface posts late, so they get a wider window.
+        if (adapter.minLookbackMs) since = new Date(Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs));
+        jobs.push({ platform, adapter, keyword, since, ok: false, returned: 0, kept: 0, useful: 0 });
+      }
     }
 
     // 1. Fetch
-    const raw: SourcePost[] = [];
+    const found = new Map<string, { post: SourcePost; jobs: Job[]; inWindow: Job[] }>();
     await mapWithConcurrency(jobs, 4, async (job) => {
       try {
-        const posts = await job.adapter.search({ query: job.keyword, since: windowStart.get(job.platform) ?? since, limit: opts.perQueryLimit ?? 25 });
-        raw.push(...posts);
+        const posts = await job.adapter.search({ query: job.keyword, since: job.since, limit: opts.perQueryLimit ?? 25, exclude: excludes });
+        job.ok = true;
+        job.returned = posts.length;
+        fetched += posts.length;
+        for (const post of posts) {
+          const key = `${post.platform}:${post.externalId}`;
+          const entry = found.get(key) ?? { post, jobs: [], inWindow: [] };
+          entry.jobs.push(job);
+          if (!post.postedAt || new Date(post.postedAt) >= job.since) entry.inWindow.push(job);
+          found.set(key, entry);
+        }
       } catch (err) {
         errors.push({ platform: job.platform, provider: job.adapter.provider, keyword: job.keyword, message: (err as Error).message.slice(0, 300) });
       }
     });
-    fetched = raw.length;
 
-    // 2. Dedupe within this run
-    const unique = new Map<string, SourcePost>();
-    for (const p of raw) unique.set(`${p.platform}:${p.externalId}`, p);
-
-    // 3. Filter: time window, keywords, exclusions
-    type Candidate = SourcePost & { matched: string[] };
+    // 2–3. Dedupe, then filter: time window, keywords, exclusions, and what kind of post it is.
+    // Everything here is free; only what survives reaches the AI.
+    const bump = (reason: ScanFilterReason) => (filtered[reason] = (filtered[reason] ?? 0) + 1);
+    type Candidate = SourcePost & { matched: string[]; jobs: Job[] };
     const candidates: Candidate[] = [];
-    for (const p of unique.values()) {
-      if (p.postedAt && new Date(p.postedAt) < (windowStart.get(p.platform) ?? since)) continue;
+    for (const { post: p, inWindow } of found.values()) {
+      if (inWindow.length === 0) {
+        bump('old');
+        continue;
+      }
       const text = `${p.title ?? ''}\n${p.content}`;
-      if (text.trim().length < 15) continue;
-      const hits = matchedKeywords(text, includes);
-      if (hits.length === 0) continue;
-      if (isExcluded(text, excludes)) continue;
-      if (isCommunityExcluded(p.community, ws.excluded_communities)) continue;
-      candidates.push({ ...p, matched: hits });
+      const hits = text.trim().length < 15 ? [] : matchedKeywords(text, includes);
+      if (hits.length === 0) {
+        bump('no_match');
+        continue;
+      }
+      if (isExcluded(text, excludes) || isCommunityExcluded(p.community, ws.excluded_communities)) {
+        bump('excluded');
+        continue;
+      }
+      const verdict = assessPost(
+        { title: p.title, content: p.content, community: p.community, hasLink: p.hasLink },
+        { competitors: ws.competitors, subjectStems: hits.flatMap((k) => parseKeyword(k).subjectStems) },
+      );
+      if (!verdict.keep) {
+        bump(verdict.reason);
+        continue;
+      }
+      for (const j of inWindow) j.kept++;
+      candidates.push({ ...p, matched: hits, jobs: inWindow });
     }
 
     // 4. Skip posts we already stored (saves AI cost on overlapping windows)
@@ -163,6 +237,13 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     }));
     const { results } = await scorePosts(offer, toScore);
 
+    // A search was useful if it found a new post worth replying to (unscored counts, so an AI
+    // outage doesn't make every search look empty).
+    for (const c of fresh) {
+      const score = results.get(`${c.platform}:${c.externalId}`)?.score;
+      if (score === undefined || score === null || score >= ws.min_score) for (const j of c.jobs) j.useful++;
+    }
+
     // 6. Store
     const rows = fresh.map((c) => {
       const s = results.get(`${c.platform}:${c.externalId}`);
@@ -198,6 +279,8 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     }
     inserted = insertedRows.length;
 
+    await saveSearchStats(jobs, stats, includes);
+
     // 7. Alerts
     if (limits.alerts && ws.slack_webhook_url) {
       const hot = insertedRows.filter((r) => (r.score ?? 0) >= ws.alert_min_score).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
@@ -220,13 +303,49 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
   const status: ScanSummary['status'] =
     sourceErrors.length === 0 ? 'succeeded' : fetched > 0 ? 'partial' : 'failed';
   await finish(status);
-  return { scanRunId: scanRunId!, status, fetched, matched, inserted, errors };
+  return { scanRunId: scanRunId!, status, fetched, matched, inserted, filtered, skipped, errors };
+
+  async function saveSearchStats(ran: Job[], prior: Map<string, SearchStats>, terms: string[]) {
+    try {
+      const rows = ran
+        .filter((j) => j.ok)
+        .map((j) => {
+          const prev = prior.get(`${j.platform}\u0000${j.keyword}`);
+          const streak = j.useful > 0 ? 0 : (prev?.empty_streak ?? 0) + 1;
+          const paid = (j.adapter.cost ?? 0) > 0;
+          return {
+            workspace_id: workspaceId,
+            platform: j.platform,
+            term: j.keyword,
+            searches: (prev?.searches ?? 0) + 1,
+            returned: (prev?.returned ?? 0) + j.returned,
+            kept: (prev?.kept ?? 0) + j.kept,
+            useful: (prev?.useful ?? 0) + j.useful,
+            empty_streak: streak,
+            last_searched_at: now.toISOString(),
+            last_useful_at: j.useful > 0 ? now.toISOString() : (prev?.last_useful_at ?? null),
+            next_search_at: paid ? (nextSearchAt(streak, limits.scanIntervalMinutes, now)?.toISOString() ?? null) : null,
+            updated_at: new Date().toISOString(),
+          };
+        });
+      if (rows.length) {
+        const { error } = await db.from('search_stats').upsert(rows, { onConflict: 'workspace_id,platform,term' });
+        if (error) throw new Error(error.message);
+      }
+      // Forget keywords that were removed, so adding one back starts fresh.
+      for (const r of prior.values()) {
+        if (!terms.includes(r.term)) await db.from('search_stats').delete().eq('workspace_id', workspaceId).eq('platform', r.platform).eq('term', r.term);
+      }
+    } catch (err) {
+      console.error(`search_stats write failed for ${workspaceId}: ${(err as Error).message}`);
+    }
+  }
 
   async function finish(status: ScanSummary['status']) {
     const finishedAt = new Date();
     await db
       .from('scan_runs')
-      .update({ status, finished_at: finishedAt.toISOString(), fetched, matched, inserted, errors })
+      .update({ status, finished_at: finishedAt.toISOString(), fetched, matched, inserted, filtered, skipped, errors })
       .eq('id', scanRunId!);
     await db
       .from('workspaces')

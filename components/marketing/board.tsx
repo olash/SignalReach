@@ -154,11 +154,11 @@ export function ConversationBoard() {
       </div>
       <QuoteCard tone="lilac">
         <p className="font-display text-[26px] font-extrabold leading-[1.02] tracking-[-0.022em]">
-          4 networks.
+          5 networks.
           <br />1 inbox.
           <br />0 doomscrolling.
         </p>
-        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, LinkedIn, Hacker News and Bluesky, read for you on a schedule.</p>
+        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, X, LinkedIn, Hacker News and Bluesky, read for you on a schedule.</p>
       </QuoteCard>
       <ConvoCard c={CONVOS[1]} />
       <DraftCard />

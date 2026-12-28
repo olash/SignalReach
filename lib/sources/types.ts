@@ -15,12 +15,16 @@ export interface SourcePost {
   community: string | null;
   postedAt: string | null;
   engagement: { likes?: number; replies?: number; reposts?: number; score?: number };
+  /** The post carries a link (card, link facet, URL entity). Sellers usually do. */
+  hasLink?: boolean;
 }
 
 export interface SearchParams {
   query: string;
   since: Date;
   limit: number;
+  /** The workspace's exclude phrases. Providers that support it leave them out of the search. */
+  exclude?: readonly string[];
   signal?: AbortSignal;
 }
 
@@ -33,6 +37,8 @@ export interface SourceAdapter {
    * at least this far back, whatever the time since the last scan.
    */
   minLookbackMs?: number;
+  /** Paid requests (credits) one search uses. Scheduled scans skip searches that keep finding nothing. */
+  cost?: number;
   search(params: SearchParams): Promise<SourcePost[]>;
 }
 
