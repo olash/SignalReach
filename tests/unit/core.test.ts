@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from '@/lib/pipeline/matching';
 import { scanWindowStart } from '@/lib/pipeline/scan';
-import { describeInterval, effectivePlan, planLimits } from '@/lib/plans';
+import { automaticScans, describeInterval, effectivePlan, planLimits } from '@/lib/plans';
 import { planForVariant, profileUpdateFromWebhook, verifySignature } from '@/lib/billing/lemonsqueezy';
 import { assertPublicHost, extractText, normalizeUrl } from '@/lib/web/fetch-site';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
@@ -77,6 +77,17 @@ describe('plans', () => {
     // A free workspace's full scan (5 keywords on Reddit, X and LinkedIn) fits many times over.
     expect(planLimits('free').searchesPerMonth / (planLimits('free').keywordsPerWorkspace * 3)).toBeGreaterThanOrEqual(15);
     expect(planLimits(undefined).name).toBe('Free');
+  });
+  it('keeps automatic scans off unless switched on', () => {
+    const before = process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
+    delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
+    expect(automaticScans()).toBe(false);
+    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'true';
+    expect(automaticScans()).toBe(false);
+    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'on';
+    expect(automaticScans()).toBe(true);
+    if (before === undefined) delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
+    else process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = before;
   });
   it('describes intervals', () => {
     expect(describeInterval(60)).toBe('hourly');

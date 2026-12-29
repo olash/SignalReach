@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { runScan } from '@/lib/pipeline/scan';
+import { automaticScans } from '@/lib/plans';
 import { isAuthorizedCron } from '@/lib/server/cron-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -13,6 +14,8 @@ const TIME_BUDGET_MS = 240_000;
 
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // Paused: claim nothing, so no workspace is scanned and no searches are spent.
+  if (!automaticScans()) return NextResponse.json({ claimed: 0, results: [], paused: true });
   const db = createAdminClient();
   const started = Date.now();
   const { data: due, error } = await db.rpc('claim_due_workspaces', { p_limit: BATCH });

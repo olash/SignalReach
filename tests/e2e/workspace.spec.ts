@@ -100,6 +100,9 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   await expect(page.getByRole('switch', { name: 'LinkedIn' })).toBeVisible();
   await expect(page.getByLabel('Upgrade to unlock')).toHaveCount(0);
   await expect(page.getByText('Searches this month')).toBeVisible();
+  // Automatic scans are paused: scans run from Scan now only.
+  await expect(page.getByText('Scans run when you press Scan now')).toBeVisible();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
   await expect(page.getByTestId('search-allowance')).toContainText('Hacker News and Bluesky are free');
 
   // Fill to the 5-keyword limit, then the input disables.

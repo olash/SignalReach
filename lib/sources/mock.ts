@@ -7,13 +7,16 @@ import type { SearchParams, SourceAdapter, SourcePost } from './types';
 // paying for any API. Output is deterministic per keyword + day, so re-scans dedupe properly.
 
 // Every template quotes the keyword so any phrase reads naturally ("…googling "need a designer"…").
-// Roughly half are genuine leads (recommendation, hiring, competitor pain, buying), half are noise.
-const TEMPLATES: { text: string; title?: string }[] = [
+// Every search returns two genuine leads (recommendation, hiring, competitor pain, buying) and
+// one to three posts of noise, so a demo inbox is never empty and the filters always have work.
+const LEADS: { text: string; title?: string }[] = [
   { title: '"{kw}": who do you recommend?', text: 'Spent all morning googling "{kw}" and every result reads like an ad. Team of 12, budget around $200/mo. Who would you actually pick again?' },
   { title: 'Hiring: help with "{kw}" (3-month contract)', text: "We're a B2B SaaS team and need someone who has done \"{kw}\" before. Remote is fine, budget is flexible for the right person. Reply or DM with past work." },
   { title: 'Alternatives? Our vendor for "{kw}" doubled their price', text: 'Our current provider for "{kw}" just doubled the price and support takes a week to answer. Is there a decent alternative people actually like?' },
   { title: 'Budget approved for "{kw}". Now what?', text: 'Finally got sign-off to spend on "{kw}" this quarter. Who have you hired or bought from that was worth it? Agencies and freelancers both welcome.' },
   { text: 'Need to sort out "{kw}" before our launch on Friday. Happy to pay for help if someone has done it before. Where do I even start?' },
+];
+const NOISE: { text: string; title?: string }[] = [
   { text: 'How do you all handle "{kw}" without burning hours every week? Feels like there must be a better way.' },
   { text: 'What does your stack look like for "{kw}" in 2026? Curious what has changed since last year.' },
   { title: 'Show: I built a tool for "{kw}"', text: 'Just launched my own tool for "{kw}" after 6 months of building! Would love feedback from this community 🚀' },
@@ -66,10 +69,10 @@ export function mockPostsFor(platform: Platform, keyword: string, since: Date, n
   const posts: SourcePost[] = [];
   // Walk the templates from a per-keyword start, offset by platform, so the same keyword
   // doesn't produce the same post on every network.
-  const start = hash(`${keyword.toLowerCase()}|${day}`) + Math.max(0, PLATFORMS.indexOf(platform)) * 5;
+  const start = hash(`${keyword.toLowerCase()}|${day}`) + Math.max(0, PLATFORMS.indexOf(platform)) * 2;
   for (let i = 0; i < count; i++) {
     const h = hash(`${seed}|${i}`);
-    const tpl = TEMPLATES[(start + i) % TEMPLATES.length];
+    const tpl = i < 2 ? LEADS[(start + i) % LEADS.length] : NOISE[(start + i) % NOISE.length];
     const [handle, name] = AUTHORS[(h >>> 4) % AUTHORS.length];
     const communities = COMMUNITIES[platform];
     const community = communities.length ? communities[(h >>> 8) % communities.length] : null;

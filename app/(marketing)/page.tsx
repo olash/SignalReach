@@ -20,6 +20,7 @@ import { PricingTable } from '@/components/pricing-table';
 import { IntentChip, ScoreBadge } from '@/components/score';
 import { buttonClass } from '@/components/ui/button';
 import type { Intent } from '@/lib/ai/types';
+import { automaticScans } from '@/lib/plans';
 import { PLATFORMS, PLATFORM_META } from '@/lib/platforms';
 import { cn } from '@/lib/utils';
 
@@ -133,7 +134,9 @@ export default function Landing() {
               From &ldquo;someone needs this&rdquo; to a booked call
             </h2>
             <p className="max-w-sm text-[15px] leading-relaxed text-muted">
-              Three steps. The first takes two minutes. The other two happen every few hours while you get on with your work.
+              {automaticScans()
+                ? 'Three steps. The first takes two minutes. The other two happen every few hours while you get on with your work.'
+                : 'Three steps. The first takes two minutes. After that, one click reads five networks for you.'}
             </p>
           </div>
 

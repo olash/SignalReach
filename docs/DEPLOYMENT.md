@@ -44,6 +44,8 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
    | `/api/cron/scan` | `vercel.json` | daily, 06:00 UTC | Safety net if the database trigger isn't configured |
    | `/api/cron/digest` | `vercel.json` | daily, 08:00 UTC | Email digest |
 
+   **Automatic scans are paused by default** to save searches: both schedulers still call `/api/cron/scan`, but it claims nothing and returns `"paused": true`. Scans run when someone presses Scan now (counted against the plan's monthly scans) and once when a workspace is created. To turn automatic scans on, set `NEXT_PUBLIC_AUTOMATIC_SCANS=on` in Vercel and redeploy; the app's copy switches back to describing scheduled scans at the same time.
+
    The database trigger stays off until you give it your site URL and `CRON_SECRET`. Run this once in the Supabase SQL editor:
 
    ```sql
@@ -102,7 +104,7 @@ Every plan has all five platforms. What limits spend is a monthly allowance of p
 1. Sign up, then onboard with your real website. Analysing the site should fill in the offer profile.
 2. Check **Listening → Recent scans**. The first scan should show fetched and matched counts with no errors.
 3. In the inbox, open a signal, generate a draft, then save it and mark it replied.
-4. Call the cron route once by hand. It should return JSON with `claimed`:
+4. Call the cron route once by hand. It should return JSON with `claimed` (and `"paused": true` while automatic scans are off):
 
    ```bash
    curl -H "Authorization: Bearer $CRON_SECRET" https://your-domain.com/api/cron/scan

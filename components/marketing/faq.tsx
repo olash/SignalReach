@@ -1,7 +1,9 @@
+import { automaticScans } from '@/lib/plans';
+
 const ITEMS = [
   {
     q: 'Where does SignalReach look?',
-    a: 'Reddit, X (Twitter, beta), LinkedIn (beta), Hacker News and Bluesky, on every plan. Each plan includes a monthly number of searches on Reddit, X and LinkedIn; Hacker News and Bluesky are unlimited. Before anything reaches the AI, SignalReach drops sellers, job ads, articles and posts that aren\'t asking for anything. Scans run automatically on a schedule, and you can trigger one any time.',
+    a: 'Reddit, X (Twitter, beta), LinkedIn (beta), Hacker News and Bluesky, on every plan. Each plan includes a monthly number of searches on Reddit, X and LinkedIn; Hacker News and Bluesky are unlimited. Before anything reaches the AI, SignalReach drops sellers, job ads, articles and posts that aren\'t asking for anything. ' + (automaticScans() ? 'Scans run automatically on a schedule, and you can trigger one any time.' : 'You run a scan whenever you like from the Listening page.'),
   },
   {
     q: 'Does it post for me?',

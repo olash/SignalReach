@@ -69,6 +69,15 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
   },
 };
 
+/**
+ * Automatic (scheduled) scans. Off for now to save searches: scans run when someone presses
+ * Scan now, plus one when a workspace is created. Set NEXT_PUBLIC_AUTOMATIC_SCANS=on and
+ * redeploy to turn them back on; the schedulers keep calling and pick it up from then.
+ */
+export function automaticScans(): boolean {
+  return process.env.NEXT_PUBLIC_AUTOMATIC_SCANS === 'on';
+}
+
 export function planLimits(plan: PlanTier | null | undefined): PlanLimits {
   return PLANS[plan ?? 'free'] ?? PLANS.free;
 }

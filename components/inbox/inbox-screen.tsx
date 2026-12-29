@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { automaticScans } from '@/lib/plans';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowsClockwise, BookmarkSimple, CaretDown, Check, Archive, MagnifyingGlass, Rows, SortDescending, SquaresFour, Tray, WaveTriangle, X } from '@phosphor-icons/react/ssr';
@@ -238,7 +239,7 @@ export function InboxScreen({
   const status = scanning
     ? 'Scanning now…'
     : workspace.lastScanAt
-      ? `Last scan ${ago(workspace.lastScanAt)}${workspace.nextScanAt ? ` · next ${timeUntil(workspace.nextScanAt)}` : ''}`
+      ? `Last scan ${ago(workspace.lastScanAt)}${automaticScans() && workspace.nextScanAt ? ` · next ${timeUntil(workspace.nextScanAt)}` : ''}`
       : 'No scans yet';
 
   const emptyCopy: Record<InboxView, { title: string; body: string }> = {

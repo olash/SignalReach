@@ -5,6 +5,7 @@ import { PlatformIcon } from '@/components/platform-icon';
 import { IntentChip, ScoreBadge } from '@/components/score';
 import type { Intent } from '@/lib/ai/types';
 import type { Platform } from '@/lib/platforms';
+import { automaticScans } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
 type Tone = 'lemon' | 'mint' | 'sky' | 'lilac' | 'peach' | 'pink';
@@ -158,7 +159,7 @@ export function ConversationBoard() {
           <br />1 inbox.
           <br />0 doomscrolling.
         </p>
-        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, X, LinkedIn, Hacker News and Bluesky, read for you on a schedule.</p>
+        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, X, LinkedIn, Hacker News and Bluesky, read for you {automaticScans() ? 'on a schedule' : 'in one click'}.</p>
       </QuoteCard>
       <ConvoCard c={CONVOS[1]} />
       <DraftCard />

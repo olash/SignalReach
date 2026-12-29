@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { effectivePlan } from '@/lib/plans';
 import { adminClient, createUser, createWorkspace } from '../helpers/db';
 
@@ -76,7 +76,27 @@ describe('cron scan route', () => {
     expect((await GET(new Request('http://localhost/api/cron/scan', { headers: { authorization: 'Bearer wrong' } }))).status).toBe(401);
   });
 
-  it('claims due workspaces and scans them (demo sources)', async () => {
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
+  });
+
+  it('scans nothing while automatic scans are paused', async () => {
+    const { GET } = await import('@/app/api/cron/scan/route');
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['hackernews'] });
+    await db.from('keywords').insert({ workspace_id: ws.id, term: 'invoice software', kind: 'include' });
+    const res = await GET(new Request('http://localhost/api/cron/scan', { headers: { authorization: 'Bearer cron_test_secret' } }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ claimed: 0, paused: true });
+    const { data } = await db.from('workspaces').select('last_scan_at, scan_lock_until').eq('id', ws.id).single();
+    expect(data).toEqual({ last_scan_at: null, scan_lock_until: null });
+    const { count } = await db.from('scan_runs').select('id', { count: 'exact', head: true }).eq('workspace_id', ws.id);
+    expect(count).toBe(0);
+  });
+
+  it('claims due workspaces and scans them when automatic scans are on (demo sources)', async () => {
+    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'on';
     const { GET } = await import('@/app/api/cron/scan/route');
     const u = await createUser();
     const db = adminClient();

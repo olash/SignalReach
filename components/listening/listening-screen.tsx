@@ -16,6 +16,7 @@ import { Spinner } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { addKeywords, removeKeyword, suggestMoreKeywords, updateWorkspace } from '@/lib/actions/workspace';
 import { SCAN_FILTER_LABEL, type ScanFilterReason } from '@/lib/pipeline/quality';
+import { automaticScans } from '@/lib/plans';
 import { PLATFORMS, PLATFORM_META, type Platform } from '@/lib/platforms';
 import { ago, cn, timeUntil } from '@/lib/utils';
 
@@ -80,6 +81,7 @@ export function ListeningScreen({
   searchesUsed: number | null;
   available: Record<Platform, boolean>;
 }) {
+  const automatic = automaticScans();
   const router = useRouter();
   const includes = keywords.filter((k) => k.kind === 'include');
   const excludes = keywords.filter((k) => k.kind === 'exclude');
@@ -131,7 +133,11 @@ export function ListeningScreen({
     <div>
       <PageHeader
         title="Listening"
-        description={`Automatic scans run ${limits.interval} on your ${limits.planName} plan.`}
+        description={
+          automatic
+            ? `Automatic scans run ${limits.interval} on your ${limits.planName} plan.`
+            : `Scans run when you press Scan now: ${limits.manualScans.toLocaleString('en-US')} a month on your ${limits.planName} plan.`
+        }
         actions={
           <Button variant="primary" size="sm" onClick={scan} loading={scanning} disabled={!includes.length} data-testid="scan-now">
             {!scanning && <ArrowsClockwise className="h-4 w-4" weight="bold" />} Scan now
@@ -156,7 +162,9 @@ export function ListeningScreen({
                 <p className="flex items-start gap-1.5 text-xs text-muted" data-testid="quiet-keywords">
                   <Clock className="mt-px h-3.5 w-3.5 shrink-0" weight="bold" />
                   <span>
-                    Keywords marked with a clock haven&apos;t found a useful post lately, so automatic scans check them less often to save searches. Scan now always checks everything. Try rewording them the way a buyer would ask.
+                    Keywords marked with a clock haven&apos;t found a useful post lately
+                    {automatic ? ', so automatic scans check them less often to save searches. Scan now always checks everything.' : '.'} Try rewording them the way a buyer
+                    would ask.
                   </span>
                 </p>
               )}
@@ -304,11 +312,15 @@ export function ListeningScreen({
           </Card>
 
           <Card>
-            <CardHeader title="Schedule" />
+            <CardHeader title={automatic ? 'Schedule' : 'Scans'} />
             <CardBody className="space-y-3 text-[13px]">
               <Row label="Last scan" value={workspace.lastScanAt ? ago(workspace.lastScanAt) : 'Never'} />
-              <Row label="Next automatic scan" value={workspace.nextScanAt ? timeUntil(workspace.nextScanAt) : 'Soon'} />
-              <Row label="Manual scans this month" value={`${manualScansUsed} / ${limits.manualScans}`} />
+              {automatic ? (
+                <Row label="Next automatic scan" value={workspace.nextScanAt ? timeUntil(workspace.nextScanAt) : 'Soon'} />
+              ) : (
+                <Row label="Automatic scans" value="Paused" />
+              )}
+              <Row label={automatic ? 'Manual scans this month' : 'Scans this month'} value={`${manualScansUsed} / ${limits.manualScans}`} />
               <Row
                 label="Searches this month"
                 value={searchesUsed === null ? `${limits.searches.toLocaleString('en-US')} a month` : `${searchesUsed.toLocaleString('en-US')} / ${limits.searches.toLocaleString('en-US')}`}

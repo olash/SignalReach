@@ -42,7 +42,7 @@ Demo mode swaps every data source for a deterministic mock and uses heuristic AI
    - It drafts an offer profile and suggests keywords.
    - It runs the first scan in the background.
 2. **Scans:**
-   - Supabase `pg_cron` calls `/api/cron/scan` every 15 minutes (works on Vercel Hobby).
+   - Supabase `pg_cron` calls `/api/cron/scan` every 15 minutes (works on Vercel Hobby). Automatic scans are paused until `NEXT_PUBLIC_AUTOMATIC_SCANS=on`; until then scans run from Scan now.
    - The route claims due workspaces with `FOR UPDATE SKIP LOCKED`.
    - For each workspace it fetches every enabled platform and keyword.
    - It filters by time window, keyword match, negative keywords and excluded communities.
