@@ -63,9 +63,9 @@ describe('scan pipeline (demo AI, stub sources)', () => {
 
     const { data: after } = await db.from('workspaces').select('last_scan_at, next_scan_at, scan_lock_until').eq('id', ws.id).single();
     expect(after!.scan_lock_until).toBeNull();
-    // Free plan → daily scans.
+    // Free plan → every 3 days.
     const gapHours = (new Date(after!.next_scan_at!).getTime() - new Date(after!.last_scan_at!).getTime()) / 36e5;
-    expect(Math.round(gapHours)).toBe(24);
+    expect(Math.round(gapHours)).toBe(72);
 
     // Second scan returns the same post: nothing new is inserted.
     const second = await runScan(db, ws.id, { trigger: 'schedule', getAdapter: getAdapter as never });
@@ -213,8 +213,8 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     await scan('schedule');
     let { data: quiet } = await db.from('search_stats').select('*').eq('workspace_id', ws.id).eq('platform', 'reddit').eq('term', 'quiet keyword').single();
     expect(quiet!.empty_streak).toBe(2);
-    // Free plan scans daily, so the second empty search waits two days.
-    expect(Math.round((new Date(quiet!.next_search_at!).getTime() - new Date(quiet!.last_searched_at!).getTime()) / 36e5)).toBe(48);
+    // Free plan scans every 3 days, so the second empty search waits two intervals: six days.
+    expect(Math.round((new Date(quiet!.next_search_at!).getTime() - new Date(quiet!.last_searched_at!).getTime()) / 36e5)).toBe(144);
 
     calls.length = 0;
     const third = await scan('schedule');

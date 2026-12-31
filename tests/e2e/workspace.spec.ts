@@ -116,9 +116,9 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   await expect(page.getByRole('switch', { name: 'LinkedIn' })).toBeVisible();
   await expect(page.getByLabel('Upgrade to unlock')).toHaveCount(0);
   await expect(page.getByText('Searches this month')).toBeVisible();
-  // Automatic scans are paused: scans run from Scan now only.
-  await expect(page.getByText('Scans run when you press Scan now')).toBeVisible();
-  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  // Free scans on its own every 3 days.
+  await expect(page.getByText('Automatic scans run every 3 days on your Free plan.')).toBeVisible();
+  await expect(page.getByText('Next automatic scan')).toBeVisible();
   await expect(page.getByTestId('search-allowance')).toContainText('Hacker News and Bluesky are free');
 
   // Fill to the 5-keyword limit, then the input disables.
@@ -156,7 +156,9 @@ test('settings, analytics, billing and account pages', async ({ page }) => {
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Ideal customer')).toHaveValue('Seed-stage SaaS founders.');
-  // Free plan: alerts and seats are locked.
+  // Free plan: scans every 3 days with no switch; alerts and seats are locked.
+  await expect(page.getByText('Scans every 3 days on the Free plan')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Scan automatically' })).toHaveCount(0);
   await expect(page.getByLabel('Slack or Discord webhook URL')).toBeDisabled();
   await expect(page.getByLabel('Invite by email')).toBeDisabled();
 

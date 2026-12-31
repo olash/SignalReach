@@ -7,6 +7,7 @@ import { sendWebhookAlert } from '@/lib/notify';
 import { effectivePlan, planLimits } from '@/lib/plans';
 import { PLATFORMS } from '@/lib/platforms';
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { Database } from '@/lib/supabase/database.types';
 import { fetchSiteText } from '@/lib/web/fetch-site';
 import { ActionError, currentUser, run, workspaceGuard } from './guard';
 import { queueScan } from '@/lib/server/queue-scan';
@@ -155,6 +156,7 @@ const updateSchema = z
       .refine((v) => v === '' || /^https:\/\/(hooks\.slack\.com|(discord|discordapp)\.com\/api\/webhooks)\//.test(v), 'Use a Slack or Discord webhook URL')
       .nullable(),
     email_digest: z.boolean(),
+    auto_scan: z.boolean(),
   })
   .partial();
 
@@ -162,8 +164,8 @@ export async function updateWorkspace(workspaceId: string, patch: z.input<typeof
   return run(async () => {
     const parsed = updateSchema.safeParse(patch);
     if (!parsed.success) throw new ActionError(parsed.error.issues[0]?.message ?? 'Check the form and try again.');
-    const { db, limits } = await workspaceGuard(workspaceId, { admin: true });
-    const v = { ...parsed.data };
+    const { db, limits, workspace } = await workspaceGuard(workspaceId, { admin: true });
+    const v: Database['public']['Tables']['workspaces']['Update'] = { ...parsed.data };
     if (v.platforms) {
       const blocked = v.platforms.filter((p) => !limits.platforms.includes(p));
       if (blocked.length) throw new ActionError(`${blocked.join(', ')} is available on paid plans.`);
@@ -172,6 +174,14 @@ export async function updateWorkspace(workspaceId: string, patch: z.input<typeof
       throw new ActionError('Instant alerts are available on Pro and Agency.');
     }
     if (v.slack_webhook_url === '') v.slack_webhook_url = null;
+    if (v.auto_scan !== undefined) {
+      if (limits.automaticScans !== 'toggle') throw new ActionError('Choosing when to scan is on Pro and Agency. Free workspaces scan every 3 days.');
+      // Switched on: the next scan is due one interval after the last one (now, if that has passed).
+      if (v.auto_scan && !workspace.auto_scan) {
+        const last = workspace.last_scan_at ? new Date(workspace.last_scan_at).getTime() : 0;
+        v.next_scan_at = new Date(Math.max(Date.now(), last + limits.scanIntervalMinutes * 60_000)).toISOString();
+      }
+    }
     const { error } = await db.from('workspaces').update(v).eq('id', workspaceId);
     if (error) throw error;
     revalidatePath(`/app/${workspaceId}`, 'layout');

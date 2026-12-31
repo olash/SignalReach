@@ -1,6 +1,6 @@
 import { Check, Minus } from '@phosphor-icons/react/ssr';
 import type { ReactNode } from 'react';
-import { describeInterval, PLANS, scansAutomatically, type PlanTier } from '@/lib/plans';
+import { automaticScans, describeInterval, PLANS, type PlanTier } from '@/lib/plans';
 import { PLATFORM_META } from '@/lib/platforms';
 import { cn } from '@/lib/utils';
 
@@ -18,9 +18,11 @@ export function planFeatures(plan: PlanTier): { label: string; included: boolean
   return [
     { label: `${p.workspaces} workspace${p.workspaces === 1 ? '' : 's'}${plan === 'agency' ? ' (one per client)' : ''}`, included: true },
     { label: `${p.keywordsPerWorkspace} keywords per workspace`, included: true },
-    scansAutomatically(p)
-      ? { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)}, plus Scan now any time`, included: true }
-      : { label: `${p.manualScansPerMonth.toLocaleString('en-US')} scans / month, whenever you choose`, included: true },
+    !automaticScans()
+      ? { label: `${p.manualScansPerMonth.toLocaleString('en-US')} scans / month, whenever you choose`, included: true }
+      : p.automaticScans === 'always'
+        ? { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)}, plus ${p.manualScansPerMonth.toLocaleString('en-US')} Scan now / month`, included: true }
+        : { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)} (switch on in Settings), plus Scan now any time`, included: true },
     { label: `${p.draftsPerMonth.toLocaleString()} AI reply drafts / month`, included: true },
     { label: platformsLabel(plan), included: true },
     { label: `${p.searchesPerMonth.toLocaleString('en-US')} searches / month on Reddit, X and LinkedIn`, included: true },

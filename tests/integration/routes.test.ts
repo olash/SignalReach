@@ -80,7 +80,8 @@ describe('cron scan route', () => {
     delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
   });
 
-  it('scans nothing while automatic scans are paused', async () => {
+  it('scans nothing while automatic scans are switched off for everyone', async () => {
+    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'off';
     const { GET } = await import('@/app/api/cron/scan/route');
     const u = await createUser();
     const db = adminClient();
@@ -95,14 +96,13 @@ describe('cron scan route', () => {
     expect(count).toBe(0);
   });
 
-  it('claims due workspaces and scans them when automatic scans are on (demo sources)', async () => {
-    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'on';
+  it('claims due workspaces and scans them (demo sources)', async () => {
     const { GET } = await import('@/app/api/cron/scan/route');
     const u = await createUser();
     const db = adminClient();
-    // Automatic scans are a paid feature.
+    // Pro scans on its own once the workspace's setting is on. Due long ago, so it is claimed first.
     await db.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
-    const ws = await createWorkspace(u.id, { platforms: ['reddit', 'hackernews'] });
+    const ws = await createWorkspace(u.id, { platforms: ['reddit', 'hackernews'], auto_scan: true, next_scan_at: '2000-01-01T00:00:00Z' });
     await db.from('keywords').insert({ workspace_id: ws.id, term: 'invoice software', kind: 'include' });
     for (let i = 0; i < 10; i++) {
       const res = await GET(new Request('http://localhost/api/cron/scan', { headers: { authorization: 'Bearer cron_test_secret' } }));

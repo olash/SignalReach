@@ -11,8 +11,12 @@ export interface PlanLimits {
   draftsPerMonth: number;
   /** Minutes between automatic scans. */
   scanIntervalMinutes: number;
-  /** Scans run on their own every scanIntervalMinutes (while automatic scans are switched on). Free scans on demand. */
-  automaticScans: boolean;
+  /**
+   * Automatic scans every scanIntervalMinutes: 'always' (Free, every 3 days) or 'toggle' (Pro and
+   * Agency, daily, when the workspace's "Scan automatically" setting is on; off by default).
+   * The database's claim_due_workspaces applies the same rule.
+   */
+  automaticScans: 'always' | 'toggle';
   manualScansPerMonth: number;
   /**
    * Paid searches a month, across all of the owner's workspaces. A search is one paid request
@@ -34,8 +38,8 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     workspaces: 1,
     keywordsPerWorkspace: 5,
     draftsPerMonth: 15,
-    scanIntervalMinutes: 24 * 60,
-    automaticScans: false,
+    scanIntervalMinutes: 3 * 24 * 60,
+    automaticScans: 'always',
     manualScansPerMonth: 10,
     // 5 keywords × 3 paid platforms = 15 a scan; quiet keywords back off, so daily scans fit.
     searchesPerMonth: 300,
@@ -51,7 +55,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     keywordsPerWorkspace: 25,
     draftsPerMonth: 250,
     scanIntervalMinutes: 24 * 60,
-    automaticScans: true,
+    automaticScans: 'toggle',
     manualScansPerMonth: 200,
     searchesPerMonth: 3000,
     platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
@@ -66,7 +70,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     keywordsPerWorkspace: 50,
     draftsPerMonth: 1000,
     scanIntervalMinutes: 24 * 60,
-    automaticScans: true,
+    automaticScans: 'toggle',
     manualScansPerMonth: 1000,
     searchesPerMonth: 15000,
     platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
@@ -76,18 +80,17 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
 };
 
 /**
- * The master switch for automatic (scheduled) scans. Off: scans run only when someone presses
- * Scan now, plus one when a workspace is created. Set NEXT_PUBLIC_AUTOMATIC_SCANS=on and
- * redeploy to turn them on; the schedulers keep calling and pick it up from then. Even then
- * only plans with `automaticScans` scan on their own (the database claims only those).
+ * The emergency off switch for automatic (scheduled) scans. Set NEXT_PUBLIC_AUTOMATIC_SCANS=off
+ * and redeploy to pause them all: the schedulers keep calling and claim nothing, and Scan now
+ * still works. Otherwise each plan's rule applies (see `automaticScans` on PlanLimits).
  */
 export function automaticScans(): boolean {
-  return process.env.NEXT_PUBLIC_AUTOMATIC_SCANS === 'on';
+  return process.env.NEXT_PUBLIC_AUTOMATIC_SCANS !== 'off';
 }
 
-/** True when workspaces on this plan scan on their own right now. */
-export function scansAutomatically(limits: Pick<PlanLimits, 'automaticScans'>): boolean {
-  return automaticScans() && limits.automaticScans;
+/** True when this workspace scans on its own: Free always, paid plans when its setting is on. */
+export function scansAutomatically(limits: Pick<PlanLimits, 'automaticScans'>, autoScan = false): boolean {
+  return automaticScans() && (limits.automaticScans === 'always' || autoScan);
 }
 
 export function planLimits(plan: PlanTier | null | undefined): PlanLimits {

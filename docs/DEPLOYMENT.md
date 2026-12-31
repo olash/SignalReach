@@ -40,11 +40,13 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
 
    | What | Where | Schedule | Purpose |
    |---|---|---|---|
-   | Scan trigger | Supabase `pg_cron` (migration `20261216100000_scan_scheduler.sql`) | every 15 minutes | Calls `/api/cron/scan`, which scans due workspaces. Only workspaces whose owner is on a paid plan are claimed (Pro and Agency scan daily); Free scans when someone presses Scan now. |
+   | Scan trigger | Supabase `pg_cron` (migration `20261216100000_scan_scheduler.sql`) | every 15 minutes | Calls `/api/cron/scan`, which scans due workspaces: Free every 3 days, and Pro and Agency daily once the workspace switches on Settings → Automatic scans (off by default). |
    | `/api/cron/scan` | `vercel.json` | daily, 06:00 UTC | Safety net if the database trigger isn't configured |
    | `/api/cron/digest` | `vercel.json` | daily, 08:00 UTC | Email digest |
 
-   **Automatic scans have a master switch**, `NEXT_PUBLIC_AUTOMATIC_SCANS`. Unset, both schedulers still call `/api/cron/scan`, but it claims nothing and returns `"paused": true`; scans run when someone presses Scan now (counted against the plan's monthly scans) and once when a workspace is created. Set it to `on` in Vercel and redeploy to scan Pro and Agency workspaces daily on their own (`automaticScans` in `lib/plans.ts`; `claim_due_workspaces` skips Free owners). Free stays on Scan now either way, and the app's copy follows both settings.
+   **Who scans on their own** (`automaticScans` and `scanIntervalMinutes` in `lib/plans.ts`; `claim_due_workspaces` applies the same rule): Free workspaces every 3 days, always; Pro and Agency daily, only when an admin turns on Settings → Automatic scans (`workspaces.auto_scan`, off by default). Scan now works on every plan (counted against its monthly scans), and every workspace gets one scan when it's created. Each automatic scan reserves searches from the owner's monthly allowance like any other, so a workspace stops scanning when its allowance runs out.
+
+   **Emergency off switch:** set `NEXT_PUBLIC_AUTOMATIC_SCANS=off` in Vercel and redeploy. Both schedulers keep calling `/api/cron/scan`, which then claims nothing and returns `"paused": true`; Scan now still works, and the app's copy says automatic scans are paused.
 
    The database trigger stays off until you give it your site URL and `CRON_SECRET`. Run this once in the Supabase SQL editor:
 
@@ -110,7 +112,7 @@ Every plan has all five platforms. What limits spend is a monthly allowance of p
 1. Sign up, then onboard with your real website. Analysing the site should fill in the offer profile.
 2. Check **Listening → Recent scans**. The first scan should show fetched and matched counts with no errors.
 3. In the inbox, open a signal, generate a draft, then save it and mark it replied.
-4. Call the cron route once by hand. It should return JSON with `claimed` (and `"paused": true` while automatic scans are off):
+4. Call the cron route once by hand. It should return JSON with `claimed` (and `"paused": true` if `NEXT_PUBLIC_AUTOMATIC_SCANS` is `off`):
 
    ```bash
    curl -H "Authorization: Bearer $CRON_SECRET" https://your-domain.com/api/cron/scan

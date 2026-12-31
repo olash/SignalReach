@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { type ReactNode, useState, useTransition } from 'react';
 import { ArrowsClockwise, CheckCircle, Clock, Lock, MagicWand, Plus, Warning, X, XCircle } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
@@ -78,7 +78,7 @@ export function ListeningScreen({
   searchPlan: { topics: { keyword: string; terms: string[] }[]; competitors: string[]; subreddits: string[] } | null;
   runs: Run[];
   searchStats: SearchStat[];
-  limits: { keywords: number; platforms: Platform[]; interval: string; automatic: boolean; manualScans: number; searches: number; planName: string };
+  limits: { keywords: number; platforms: Platform[]; interval: string; automatic: boolean; canToggle: boolean; manualScans: number; searches: number; planName: string };
   manualScansUsed: number;
   searchesUsed: number | null;
   available: Record<Platform, boolean>;
@@ -138,7 +138,7 @@ export function ListeningScreen({
         description={
           automatic
             ? `Automatic scans run ${limits.interval} on your ${limits.planName} plan.`
-            : `Scans run when you press Scan now: ${limits.manualScans.toLocaleString('en-US')} a month on your ${limits.planName} plan.`
+            : `Scans run when you press Scan now: ${limits.manualScans.toLocaleString('en-US')} a month on your ${limits.planName} plan.${limits.canToggle && automaticScans() ? ' Turn on daily automatic scans in Settings.' : ''}`
         }
         actions={
           <Button variant="primary" size="sm" onClick={scan} loading={scanning} disabled={!includes.length} data-testid="scan-now">
@@ -321,7 +321,7 @@ export function ListeningScreen({
               {automatic ? (
                 <Row label="Next automatic scan" value={workspace.nextScanAt ? timeUntil(workspace.nextScanAt) : 'Soon'} />
               ) : (
-                <Row label="Automatic scans" value={automaticScans() ? 'On Pro and Agency' : 'Paused'} />
+                <Row label="Automatic scans" value={!automaticScans() ? 'Paused' : limits.canToggle ? <Link href={`/app/${workspace.id}/settings#section-scans`} className="font-semibold underline decoration-lemon decoration-2 underline-offset-2">Off · turn on</Link> : 'Off'} />
               )}
               <Row label={automatic ? 'Manual scans this month' : 'Scans this month'} value={`${manualScansUsed} / ${limits.manualScans}`} />
               <Row
@@ -395,7 +395,7 @@ function FilteredSummary({ filtered }: { filtered: Run['filtered'] }) {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-center justify-between">
       <span className="text-muted">{label}</span>

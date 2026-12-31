@@ -32,7 +32,7 @@ export function SettingsScreen({
   userId: string;
   isAdmin: boolean;
   isOwner: boolean;
-  limits: { alerts: boolean; seats: number; planName: string };
+  limits: { alerts: boolean; seats: number; planName: string; scans: { mode: 'always' | 'toggle'; interval: string; paused: boolean } };
   members: { userId: string; role: string; name: string | null; email: string; avatar: string | null }[];
   invites: { id: string; email: string; created_at: string }[];
 }) {
@@ -54,6 +54,7 @@ export function SettingsScreen({
   const [webhook, setWebhook] = useState(ws.slack_webhook_url ?? '');
   const [alertMin, setAlertMin] = useState(ws.alert_min_score);
   const [digest, setDigest] = useState(ws.email_digest);
+  const [autoScan, setAutoScan] = useState(ws.auto_scan);
   const [inviteEmail, setInviteEmail] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmName, setConfirmName] = useState('');
@@ -79,6 +80,7 @@ export function SettingsScreen({
             {[
               ['offer', 'Offer profile'],
               ['reply', 'Reply style'],
+              ['scans', 'Automatic scans'],
               ['notifications', 'Notifications'],
               ['team', 'Team'],
               ...(isOwner ? [['danger', 'Delete workspace']] : []),
@@ -200,6 +202,53 @@ export function SettingsScreen({
                 </Button>
               </CardFooter>
             )}
+          </Card>
+
+          <Card id="section-scans" className="scroll-mt-6">
+            <CardHeader
+              title="Automatic scans"
+              description="New leads arrive in your inbox without pressing Scan now. Each scan uses searches from your monthly allowance."
+              action={limits.scans.mode === 'always' ? <Badge tone="lemon">Pro</Badge> : undefined}
+            />
+            <CardBody>
+              {limits.scans.paused ? (
+                <p className="text-[13px] text-muted">Automatic scans are paused for every workspace right now. Scan now on the Listening page still works.</p>
+              ) : limits.scans.mode === 'toggle' ? (
+                <div className="flex items-center justify-between gap-4 rounded-2xl bg-canvas px-4 py-3.5 ring-1 ring-inset ring-ink/[0.06]">
+                  <div>
+                    <p className="text-[13px] font-bold">Scan {limits.scans.interval === 'daily' ? 'every day' : limits.scans.interval}</p>
+                    <p className="text-xs text-muted">Reads every platform you listen on once a day. Turn it off to scan only when you press Scan now.</p>
+                  </div>
+                  <Switch
+                    label="Scan automatically"
+                    checked={autoScan}
+                    disabled={!isAdmin || busy === 'scans'}
+                    onCheckedChange={async (on) => {
+                      setAutoScan(on);
+                      setBusy('scans');
+                      const res = await updateWorkspace(ws.id, { auto_scan: on });
+                      setBusy(null);
+                      if (!res.ok) {
+                        setAutoScan(!on);
+                        toast.error(res.error);
+                      } else toast.success(on ? 'Automatic scans on' : 'Automatic scans off');
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-4 rounded-2xl bg-canvas px-4 py-3.5 ring-1 ring-inset ring-ink/[0.06]">
+                  <div>
+                    <p className="text-[13px] font-bold">Scans {limits.scans.interval} on the {limits.planName} plan</p>
+                    <p className="text-xs text-muted">
+                      Pro and Agency can scan daily and choose when it runs.{' '}
+                      <Link href="/app/billing" className="font-semibold text-ink underline decoration-lemon decoration-2 underline-offset-2">
+                        Upgrade
+                      </Link>
+                    </p>
+                  </div>
+                </div>
+              )}
+            </CardBody>
           </Card>
 
           <Card id="section-notifications" className="scroll-mt-6">

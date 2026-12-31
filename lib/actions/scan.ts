@@ -6,7 +6,7 @@ import { ActionError, run, workspaceGuard } from './guard';
 
 export async function startScan(workspaceId: string) {
   return run(async () => {
-    const { db, user, limits } = await workspaceGuard(workspaceId);
+    const { db, user, limits, workspace } = await workspaceGuard(workspaceId);
     const { data: active } = await db
       .from('scan_runs')
       .select('id')
@@ -19,7 +19,7 @@ export async function startScan(workspaceId: string) {
     if (!count) throw new ActionError('Add at least one keyword before scanning.');
     const { data: allowed } = await db.rpc('consume_usage', { p_user: user.id, p_kind: 'manual_scans', p_limit: limits.manualScansPerMonth });
     if (!allowed)
-      throw new ActionError(`You've used all ${limits.manualScansPerMonth} scans this month. ${scansAutomatically(limits) ? 'Automatic scans keep running.' : 'They reset on the 1st.'}`);
+      throw new ActionError(`You've used all ${limits.manualScansPerMonth} scans this month. ${scansAutomatically(limits, workspace.auto_scan) ? 'Automatic scans keep running.' : 'They reset on the 1st.'}`);
     const scanRunId = await queueScan(db, workspaceId, 'manual', user.id);
     revalidatePath(`/app/${workspaceId}`, 'layout');
     return { scanRunId, alreadyRunning: false };

@@ -134,7 +134,6 @@ describe('metering & scheduling', () => {
     const u = await createUser();
     const ws = await createWorkspace(u.id, { next_scan_at: new Date(Date.now() - 60_000).toISOString() });
     const admin = adminClient();
-    await admin.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
     await admin.from('keywords').insert({ workspace_id: ws.id, term: 'claim test' });
     const [a, b] = await Promise.all([
       admin.rpc('claim_due_workspaces', { p_limit: 1000 }),
@@ -144,25 +143,42 @@ describe('metering & scheduling', () => {
     expect(hits).toHaveLength(1);
   });
 
-  it('claim_due_workspaces schedules paid plans only, including a cancelled plan that has not run out', async () => {
+  it('claim_due_workspaces always schedules Free, and paid plans only when their setting is on', async () => {
     const admin = adminClient();
     const due = { next_scan_at: new Date(Date.now() - 60_000).toISOString() };
-    const free = await createUser();
-    const lapsed = await createUser();
-    const ending = await createUser();
-    await admin.from('profiles').update({ plan: 'pro', plan_status: 'expired' }).eq('id', lapsed.id);
-    await admin.from('profiles').update({ plan: 'agency', plan_status: 'cancelled', plan_ends_at: new Date(Date.now() + 86_400_000).toISOString() }).eq('id', ending.id);
+    const users = {
+      free: await createUser(),
+      lapsed: await createUser(),
+      proOff: await createUser(),
+      proOn: await createUser(),
+      endingOff: await createUser(),
+      endingOn: await createUser(),
+    };
+    const ending = { plan: 'agency' as const, plan_status: 'cancelled', plan_ends_at: new Date(Date.now() + 86_400_000).toISOString() };
+    await admin.from('profiles').update({ plan: 'pro', plan_status: 'expired' }).eq('id', users.lapsed.id);
+    await admin.from('profiles').update({ plan: 'pro', plan_status: 'active' }).in('id', [users.proOff.id, users.proOn.id]);
+    await admin.from('profiles').update(ending).in('id', [users.endingOff.id, users.endingOn.id]);
     const ids: Record<string, string> = {};
-    for (const [name, u] of Object.entries({ free, lapsed, ending })) {
+    for (const [name, u] of Object.entries(users)) {
       const ws = await createWorkspace(u.id, due);
       await admin.from('keywords').insert({ workspace_id: ws.id, term: 'claim test' });
       ids[name] = ws.id;
     }
+    // Owners switch it on themselves (the column is writable by workspace admins).
+    for (const name of ['proOn', 'endingOn'] as const) {
+      const { error } = await users[name].client.from('workspaces').update({ auto_scan: true }).eq('id', ids[name]);
+      expect(error).toBeNull();
+    }
     const { data, error } = await admin.rpc('claim_due_workspaces', { p_limit: 1000 });
     expect(error).toBeNull();
     const claimed = new Set((data ?? []).map((w) => w.id));
-    expect(claimed.has(ids.free)).toBe(false);
-    expect(claimed.has(ids.lapsed)).toBe(false);
-    expect(claimed.has(ids.ending)).toBe(true);
+    expect(Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, claimed.has(id)]))).toEqual({
+      free: true,
+      lapsed: true,
+      proOff: false,
+      proOn: true,
+      endingOff: false,
+      endingOn: true,
+    });
   });
 });

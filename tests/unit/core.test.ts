@@ -78,26 +78,29 @@ describe('plans', () => {
     expect(planLimits('free').searchesPerMonth / (planLimits('free').keywordsPerWorkspace * 3)).toBeGreaterThanOrEqual(15);
     expect(planLimits(undefined).name).toBe('Free');
   });
-  it('keeps automatic scans off unless switched on', () => {
-    const before = process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
-    delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
-    expect(automaticScans()).toBe(false);
-    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'true';
-    expect(automaticScans()).toBe(false);
-    process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = 'on';
+  it('runs automatic scans unless switched off for everyone', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', '');
     expect(automaticScans()).toBe(true);
-    if (before === undefined) delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
-    else process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = before;
-  });
-  it('scans paid plans daily on their own, and Free only on demand', () => {
     vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', 'on');
-    expect(scansAutomatically(PLANS.free)).toBe(false);
-    expect(scansAutomatically(PLANS.pro)).toBe(true);
-    expect(scansAutomatically(PLANS.agency)).toBe(true);
+    expect(automaticScans()).toBe(true);
+    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', 'off');
+    expect(automaticScans()).toBe(false);
+    vi.unstubAllEnvs();
+  });
+  it('scans Free every 3 days, and paid plans daily when the workspace switches it on', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', '');
+    expect(PLANS.free.scanIntervalMinutes).toBe(3 * 24 * 60);
+    expect(describeInterval(PLANS.free.scanIntervalMinutes)).toBe('every 3 days');
+    expect(scansAutomatically(PLANS.free)).toBe(true);
+    expect(scansAutomatically(PLANS.free, false)).toBe(true);
+    expect(scansAutomatically(PLANS.pro)).toBe(false);
+    expect(scansAutomatically(PLANS.pro, true)).toBe(true);
+    expect(scansAutomatically(PLANS.agency, true)).toBe(true);
     expect(PLANS.pro.scanIntervalMinutes).toBe(24 * 60);
     expect(PLANS.agency.scanIntervalMinutes).toBe(24 * 60);
-    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', '');
-    expect(scansAutomatically(PLANS.pro)).toBe(false);
+    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', 'off');
+    expect(scansAutomatically(PLANS.free)).toBe(false);
+    expect(scansAutomatically(PLANS.pro, true)).toBe(false);
     vi.unstubAllEnvs();
   });
   it('describes intervals', () => {

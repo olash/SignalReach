@@ -100,8 +100,8 @@ export default async function InboxPage({
         minScore: min,
         maybeFloor,
         replyTone: workspace.reply_tone as 'friendly',
-        // Free workspaces have a next_scan_at too, but only paid plans scan on their own.
-        nextScanAt: scansAutomatically(ownerLimits) ? workspace.next_scan_at : null,
+        // Paid workspaces have a next_scan_at too, but only scan on their own when switched on.
+        nextScanAt: scansAutomatically(ownerLimits, workspace.auto_scan) ? workspace.next_scan_at : null,
         lastScanAt: workspace.last_scan_at,
       }}
       signals={(list.data ?? []) as unknown as InboxSignal[]}
