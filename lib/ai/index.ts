@@ -30,6 +30,7 @@ import {
   type OfferProfile,
   type PostToScore,
   type ScoreResult,
+  type ScoringExamples,
   type Tone,
 } from './types';
 
@@ -41,6 +42,15 @@ export function aiMode(): 'gemini' | 'heuristic' {
 
 const BATCH = 15;
 
+/** How long to wait before retrying when the AI says too many requests (per-minute quotas reset quickly). */
+export const aiRetry = { rateLimitWaitMs: 20_000 };
+
+/** True for "too many requests" from the AI provider (HTTP 429 / RESOURCE_EXHAUSTED). */
+export function isRateLimited(err: unknown): boolean {
+  if ((err as { status?: unknown })?.status === 429) return true;
+  return /\b429\b|RESOURCE_EXHAUSTED|exceeded your current quota/i.test((err as Error)?.message ?? '');
+}
+
 /**
  * Score posts for buying intent. Batches posts to keep cost down. A post the model can't score
  * after one retry gets no result: the caller stores it unscored and retries it later.
@@ -48,6 +58,7 @@ const BATCH = 15;
 export async function scorePosts(
   offer: OfferProfile,
   posts: PostToScore[],
+  examples?: ScoringExamples,
 ): Promise<{ results: Map<string, ScoreResult>; unscored: number }> {
   const results = new Map<string, ScoreResult>();
   if (posts.length === 0) return { results, unscored: 0 };
@@ -69,7 +80,7 @@ export async function scorePosts(
         const subset = missing.map((i) => aliased[i]);
         const raw = (await geminiJson({
           system: SCORING_SYSTEM,
-          prompt: buildScoringPrompt(offer, subset),
+          prompt: buildScoringPrompt(offer, subset, examples),
           schema: SCORING_SCHEMA,
           model: env.geminiScoringModel(),
           temperature: 0,
@@ -86,7 +97,9 @@ export async function scorePosts(
           return false;
         });
       } catch (err) {
-        console.error(`[ai] scoring batch failed (attempt ${attempt + 1}):`, (err as Error).message);
+        console.error(`[ai] scoring batch failed (attempt ${attempt + 1}):`, (err as Error).message.slice(0, 300));
+        // Rate limits are per minute: retrying straight away fails again, so wait first.
+        if (attempt === 0 && isRateLimited(err)) await new Promise((r) => setTimeout(r, aiRetry.rateLimitWaitMs));
       }
     }
     unscored += missing.length;

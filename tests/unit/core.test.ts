@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from '@/lib/pipeline/matching';
 import { scanWindowStart } from '@/lib/pipeline/scan';
-import { automaticScans, describeInterval, effectivePlan, planLimits } from '@/lib/plans';
+import { automaticScans, describeInterval, effectivePlan, PLANS, planLimits, scansAutomatically } from '@/lib/plans';
 import { planForVariant, profileUpdateFromWebhook, verifySignature } from '@/lib/billing/lemonsqueezy';
 import { assertPublicHost, extractText, normalizeUrl } from '@/lib/web/fetch-site';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
@@ -88,6 +88,17 @@ describe('plans', () => {
     expect(automaticScans()).toBe(true);
     if (before === undefined) delete process.env.NEXT_PUBLIC_AUTOMATIC_SCANS;
     else process.env.NEXT_PUBLIC_AUTOMATIC_SCANS = before;
+  });
+  it('scans paid plans daily on their own, and Free only on demand', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', 'on');
+    expect(scansAutomatically(PLANS.free)).toBe(false);
+    expect(scansAutomatically(PLANS.pro)).toBe(true);
+    expect(scansAutomatically(PLANS.agency)).toBe(true);
+    expect(PLANS.pro.scanIntervalMinutes).toBe(24 * 60);
+    expect(PLANS.agency.scanIntervalMinutes).toBe(24 * 60);
+    vi.stubEnv('NEXT_PUBLIC_AUTOMATIC_SCANS', '');
+    expect(scansAutomatically(PLANS.pro)).toBe(false);
+    vi.unstubAllEnvs();
   });
   it('describes intervals', () => {
     expect(describeInterval(60)).toBe('hourly');

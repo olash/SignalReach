@@ -209,31 +209,71 @@ export const redditOfficialAdapter: SourceAdapter = {
 };
 
 // ─── ScrapeCreators (interim provider while official access is pending) ────
+
+/** Posts per page of ScrapeCreators' Reddit search; a full page may have more behind it. */
+const REDDIT_PAGE = 25;
+
+/**
+ * The newest "[Hiring]" posts in gig communities ("[Hiring] need someone to make a logo for my
+ * bakery"), whatever words they use: matched against the plan afterwards, loosely.
+ */
+export function redditGigQuery(boards: readonly string[], exclude: readonly string[] = []): string | null {
+  const subs = [...new Set(boards.map((b) => b.replace(/^\/?r\//i, '').trim()).filter(Boolean))].slice(0, 6);
+  if (subs.length === 0) return null;
+  return withExclusions(`(${subs.map((b) => `subreddit:${b}`).join(' OR ')}) AND title:hiring`, exclude);
+}
+
 export const redditScrapeCreatorsAdapter: SourceAdapter = {
   platform: 'reddit',
   provider: 'scrapecreators',
   cost: 1,
-  // A title search across Reddit, and a title-and-body search in the buyers' communities.
-  requests: () => 2,
-  async search({ query, terms = [], communities = [], competitors = [], persona, since, limit, exclude, signal }: SearchParams) {
+  metered: true,
+  // A title search across Reddit and a title-and-body search in the buyers' communities, plus
+  // the gig boards for one keyword: at most 3 pages each on a first scan, 2 after. Most stop at
+  // the first page; `meter` counts what was used so the rest goes back to the allowance.
+  requests: ({ deep, gigBoards }) => (2 + (gigBoards?.length ? 1 : 0)) * (deep ? 3 : 2),
+  async search({ query, terms = [], communities = [], competitors = [], persona, deep, since, limit, exclude, gigBoards, meter, signal }: SearchParams) {
     const timeframe = redditTimeWindow(since);
-    const run = async (q: string) => {
-      const params = new URLSearchParams({ query: q, sort: 'new', timeframe });
-      const data = await fetchJson(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
-        provider: 'scrapecreators',
-        headers: { 'x-api-key': env.scrapeCreatorsKey()! },
-        signal,
-      });
-      return extractRedditPosts(data)
-        .map(mapRedditPost)
-        .filter((p): p is SourcePost => p !== null)
-        .slice(0, limit);
+    // Results are newest first, 25 a page. A full page whose oldest post is still inside the
+    // window has more behind it: a first scan reads up to 3 pages, a later one up to 2.
+    const maxPages = deep ? 3 : 2;
+    const run = async (q: string, via?: SourcePost['via']) => {
+      const out: SourcePost[] = [];
+      let after: string | undefined;
+      for (let page = 0; page < maxPages; page++) {
+        const params = new URLSearchParams({ query: q, sort: 'new', timeframe });
+        if (after) params.set('after', after);
+        const data = await fetchJson<unknown>(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
+          provider: 'scrapecreators',
+          headers: { 'x-api-key': env.scrapeCreatorsKey()! },
+          signal,
+        });
+        if (meter) meter.requests++;
+        const raw = extractRedditPosts(data);
+        const posts = raw.map(mapRedditPost).filter((p): p is SourcePost => p !== null);
+        out.push(...(via ? posts.map((p) => ({ ...p, via })) : posts));
+        after = redditNextPage(data);
+        if (!after || raw.length < REDDIT_PAGE) break;
+        const oldest = Math.min(...posts.map((p) => (p.postedAt ? Date.parse(p.postedAt) : Infinity)));
+        if (!Number.isFinite(oldest) || oldest <= since.getTime()) break;
+      }
+      return out.slice(0, Math.max(limit, REDDIT_PAGE) * maxPages);
     };
     const community = redditCommunityQuery(terms.length || competitors.length ? terms : [query], communities, exclude, competitors);
-    const [titled, local] = await Promise.all([
+    const gigs = gigBoards?.length ? redditGigQuery(gigBoards, exclude) : null;
+    const [titled, local, gig] = await Promise.all([
       run(redditSearchQuery(query, exclude, terms, { persona, competitors })),
       community ? run(community) : [],
+      gigs ? run(gigs, 'gig-board') : [],
     ]);
-    return [...titled, ...local];
+    return [...titled, ...local, ...gig];
   },
 };
+
+/** The cursor for the next page of a ScrapeCreators Reddit search, if there is one. */
+export function redditNextPage(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const d = data as { after?: unknown; data?: { after?: unknown } };
+  const after = d.after ?? d.data?.after;
+  return typeof after === 'string' && after ? after : undefined;
+}

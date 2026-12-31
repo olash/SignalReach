@@ -1,6 +1,6 @@
 import { env } from '@/lib/env';
 import { fetchJson, num, str, toIso } from './http';
-import { PRODUCT_INTENTS, joinWithin, productSubjects, quote, requestPhrases } from './queries';
+import { PRODUCT_INTENTS, isSingleWord, joinWithin, productSubjects, quote, requestPhrases, searchTerms } from './queries';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
 // ─── SocialData (main provider) ─────────────────────────────────────────────
@@ -58,17 +58,22 @@ export function mapSocialDataTweet(t: SocialDataTweet): SourcePost | null {
 /** X rejects queries much longer than this. */
 const X_QUERY_MAX = 500;
 
-/**
- * One X search for a keyword: the exact phrases buyers open with ("looking for a ux designer",
- * "need a ux designer", "alternative to Otter"), joined with OR, newest first, without reposts,
- * replies (almost all are sellers answering someone) or the workspace's exclude phrases.
- */
-export function xLatestQuery(p: Pick<SearchParams, 'query' | 'terms' | 'competitors' | 'persona' | 'since' | 'exclude'>): string {
+/** What every X search ends with: no reposts or replies (almost all replies are sellers answering someone), English, the window, and the workspace's exclude phrases. */
+function xTail(p: Pick<SearchParams, 'since' | 'exclude'>): string {
   let tail = ` -filter:retweets -filter:replies lang:en since:${p.since.toISOString().slice(0, 10)}`;
   for (const ex of (p.exclude ?? []).slice(0, 4)) {
     const phrase = ex.replace(/"/g, '').trim();
     if (phrase && tail.length + phrase.length < 120) tail += ` -${quote(phrase)}`;
   }
+  return tail;
+}
+
+/**
+ * One X search for a keyword: the exact phrases buyers open with ("looking for a ux designer",
+ * "need a ux designer", "alternative to Otter"), joined with OR, newest first.
+ */
+export function xLatestQuery(p: Pick<SearchParams, 'query' | 'terms' | 'competitors' | 'persona' | 'since' | 'exclude'>): string {
+  const tail = xTail(p);
   // Software buyers rarely open with a set phrase ("what do you all use for meeting notes?"), so
   // their search pairs the product category or a competitor with words about choosing tools.
   if (p.persona === 'saas') {
@@ -80,30 +85,57 @@ export function xLatestQuery(p: Pick<SearchParams, 'query' | 'terms' | 'competit
   return `(${joinWithin(requestPhrases(p).map(quote), X_QUERY_MAX - tail.length - 2)})${tail}`;
 }
 
+/** Words that ask, wherever they sit: "can anyone recommend a good logo designer?", "looking for logo designer". */
+const WIDE_ASKS = ['need', 'needed', 'looking', 'hire', 'hiring', 'recommend', 'recommendations', '"anyone know"', '"who can"', '"can someone"'];
+/** Job ads use the same words. */
+const JOB_AD_PHRASES = ['"is hiring"', '"we\'re hiring"', '"we are hiring"', '"apply now"', '"apply here"', '"job alert"'];
+
+/**
+ * The wide X search for a service business: the terms anywhere in the post with any asking word
+ * anywhere, so requests worded in ways no fixed phrase covers are found too. Software keeps its
+ * category search, which is already this loose.
+ */
+export function xWideQuery(p: Pick<SearchParams, 'query' | 'terms' | 'persona' | 'since' | 'exclude'>): string | null {
+  if (p.persona === 'saas') return null;
+  const tail = `${xTail(p)} ${JOB_AD_PHRASES.map((x) => `-${x}`).join(' ')}`;
+  const asks = `(${WIDE_ASKS.join(' OR ')})`;
+  const subjects = joinWithin(searchTerms(p).map((t) => (isSingleWord(t) ? t : quote(t))), X_QUERY_MAX - tail.length - asks.length - 4);
+  return subjects ? `(${subjects}) ${asks}${tail}` : null;
+}
+
+/** Most pages one X query reads: results are newest first, so later pages are only reached on busy topics. */
+const X_MAX_PAGES = 3;
+
 export const xSocialDataAdapter: SourceAdapter = {
   platform: 'twitter',
   provider: 'socialdata',
   cost: 1,
-  requests: ({ deep }) => (deep ? 3 : 1),
+  metered: true,
+  // The exact-phrase query, plus the wide one for service businesses, up to 3 pages each.
+  requests: ({ persona }) => (persona === 'saas' ? 1 : 2) * X_MAX_PAGES,
   async search(p: SearchParams) {
-    const query = xLatestQuery(p);
-    const pages = p.deep ? 3 : 1;
-    const posts: SourcePost[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < pages; page++) {
-      const params = new URLSearchParams({ query, type: 'Latest' });
-      if (cursor) params.set('cursor', cursor);
-      const data = await fetchJson<{ tweets?: SocialDataTweet[]; next_cursor?: string | null }>(
-        `https://api.socialdata.tools/twitter/search?${params}`,
-        { provider: 'socialdata', headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' }, signal: p.signal },
-      );
-      const batch = (data.tweets ?? []).map(mapSocialDataTweet).filter((x): x is SourcePost => x !== null);
-      posts.push(...batch);
-      cursor = data.next_cursor ?? undefined;
-      const oldest = batch.at(-1)?.postedAt;
-      if (!cursor || batch.length === 0 || (oldest && new Date(oldest) < p.since)) break;
-    }
-    return posts;
+    const readPages = async (query: string) => {
+      const posts: SourcePost[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < X_MAX_PAGES; page++) {
+        const params = new URLSearchParams({ query, type: 'Latest' });
+        if (cursor) params.set('cursor', cursor);
+        const data = await fetchJson<{ tweets?: SocialDataTweet[]; next_cursor?: string | null }>(
+          `https://api.socialdata.tools/twitter/search?${params}`,
+          { provider: 'socialdata', headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' }, signal: p.signal },
+        );
+        if (p.meter) p.meter.requests++;
+        const batch = (data.tweets ?? []).map(mapSocialDataTweet).filter((x): x is SourcePost => x !== null);
+        posts.push(...batch);
+        cursor = data.next_cursor ?? undefined;
+        const oldest = batch.at(-1)?.postedAt;
+        if (!cursor || batch.length === 0 || (oldest && new Date(oldest) < p.since)) break;
+      }
+      return posts;
+    };
+    const queries = [xLatestQuery(p), xWideQuery(p)].filter((q): q is string => q !== null);
+    const seen = new Set<string>();
+    return (await Promise.all(queries.map(readPages))).flat().filter((post) => !seen.has(post.externalId) && (seen.add(post.externalId), true));
   },
 };
 

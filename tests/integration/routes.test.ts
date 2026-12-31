@@ -100,6 +100,8 @@ describe('cron scan route', () => {
     const { GET } = await import('@/app/api/cron/scan/route');
     const u = await createUser();
     const db = adminClient();
+    // Automatic scans are a paid feature.
+    await db.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
     const ws = await createWorkspace(u.id, { platforms: ['reddit', 'hackernews'] });
     await db.from('keywords').insert({ workspace_id: ws.id, term: 'invoice software', kind: 'include' });
     for (let i = 0; i < 10; i++) {
@@ -111,7 +113,7 @@ describe('cron scan route', () => {
     const { data: after } = await db.from('workspaces').select('last_scan_at, next_scan_at, scan_lock_until').eq('id', ws.id).single();
     expect(after?.last_scan_at).toBeTruthy();
     expect(after?.scan_lock_until).toBeNull();
-    // Free plan: next scan a day later.
+    // Pro: next scan a day later.
     expect(new Date(after!.next_scan_at!).getTime() - new Date(after!.last_scan_at!).getTime()).toBeGreaterThan(23 * 3600 * 1000);
     const { count } = await db.from('signals').select('id', { count: 'exact', head: true }).eq('workspace_id', ws.id);
     expect(count).toBeGreaterThan(0);

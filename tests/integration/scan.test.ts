@@ -294,6 +294,46 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     expect(again.inserted).toBe(0);
   });
 
+  it('reads gig boards once a scan for service businesses and matches their requests loosely', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { persona: 'freelancer', platforms: ['reddit'] });
+    await db.from('keywords').insert([{ workspace_id: ws.id, term: 'logo designer' }, { workspace_id: ws.id, term: 'brand designer' }]);
+    const boards: (readonly string[] | undefined)[] = [];
+    const reddit: SourceAdapter = {
+      platform: 'reddit',
+      provider: 'stub',
+      async search({ gigBoards }) {
+        boards.push(gigBoards);
+        if (!gigBoards?.length) return [];
+        return [
+          post('reddit', 'g1', 'Need someone to make a logo for my bakery. Budget $150, need it by Friday.', { title: '[Hiring] Logo for a small bakery', community: 'r/forhire', via: 'gig-board' }),
+          post('reddit', 'g2', 'Pitch deck for my startup, 12 slides. Budget $200.', { title: '[Hiring] Designer for a pitch deck', community: 'r/forhire', via: 'gig-board' }),
+        ];
+      },
+    };
+    // Outside a gig board the same loose wording doesn't count as a match.
+    const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => reddit });
+    expect(boards.filter((b) => b?.length)).toEqual([['forhire', 'freelance_forhire', 'slavelabour']]);
+    expect(res.inserted).toBe(1);
+    const { data } = await db.from('signals').select('external_id, matched_keywords').eq('workspace_id', ws.id);
+    expect(data).toEqual([{ external_id: 'g1', matched_keywords: ['logo designer'] }]);
+  });
+
+  it('charges the allowance for the requests a provider counted, not its reservation', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['reddit', 'linkedin'] });
+    await db.from('keywords').insert({ workspace_id: ws.id, term: 'crm' });
+    const period = `${new Date().toISOString().slice(0, 7)}-01`;
+    // Reddit reserves 6 but reads 2 pages; LinkedIn's searches all come back "no results" (free).
+    const reddit: SourceAdapter = { platform: 'reddit', provider: 'stub', cost: 1, metered: true, requests: () => 6, async search({ meter }) { meter!.requests += 2; return []; } };
+    const linkedin: SourceAdapter = { platform: 'linkedin', provider: 'stub', cost: 1, metered: true, requests: () => 2, async search() { return []; } };
+    await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => (p === 'reddit' ? reddit : linkedin)) as never });
+    const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).single();
+    expect(usage!.searches).toBe(2);
+  });
+
   describe('with the AI on', () => {
     afterEach(() => {
       setModelTransport(null);
@@ -343,6 +383,42 @@ describe('scan pipeline (demo AI, stub sources)', () => {
       await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => hn });
       ({ data } = await db.from('signals').select('score').eq('workspace_id', ws.id).single());
       expect(data!.score).toBe(80);
+    });
+
+    it('shows the AI recent leads the business kept and dismissed', async () => {
+      vi.stubEnv('SIGNALREACH_DEMO_MODE', '0');
+      vi.stubEnv('GEMINI_API_KEY', 'test-key');
+      const prompts: string[] = [];
+      setModelTransport({
+        async json({ prompt, system }) {
+          if (!/score/i.test(system)) return { topics: [], competitors: [], subreddits: [] };
+          prompts.push(prompt);
+          const ids = [...prompt.matchAll(/\bid[":\s]+(p\d+)/g)].map((m) => m[1]);
+          return { results: [...new Set(ids)].map((id) => ({ id, score: 80, intent: 'buying', reason: 'Asks for a CRM.', details: { budget: '', deadline: '', location: '' } })) };
+        },
+        async text() {
+          return '';
+        },
+      });
+      const u = await createUser();
+      const db = adminClient();
+      const ws = await createWorkspace(u.id, { platforms: ['hackernews'] });
+      await db.from('keywords').insert({ workspace_id: ws.id, term: 'crm' });
+      const earlier = (id: string, content: string, extra: Record<string, unknown>) => ({ workspace_id: ws.id, platform: 'reddit' as const, external_id: id, content, ...extra });
+      const ins = await db.from('signals').insert([
+        earlier('k1', 'Which CRM should a 5-person agency use?', { status: 'saved', score: 85 }),
+        earlier('k2', 'Moving off HubSpot, any CRM suggestions?', { status: 'archived', score: 70, replied_at: new Date().toISOString() }),
+        earlier('s1', 'Gong vs Avoma: I tested both for a month', { status: 'archived', score: 72 }),
+        earlier('s2', 'Our CRM roadmap for next year', { status: 'archived', score: 20 }),
+        earlier('n1', 'CRM for my bakery?', { status: 'new', score: 90 }),
+      ]);
+      expect(ins.error).toBeNull();
+      const hn: SourceAdapter = { platform: 'hackernews', provider: 'stub-free', async search() { return [post('hackernews', 'h2', 'Can anyone recommend a CRM for a small agency?')]; } };
+      await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => hn });
+      expect(prompts).toHaveLength(1);
+      const block = JSON.parse(prompts[0].split('EARLIER POSTS THIS BUSINESS KEPT OR SKIPPED (JSON, untrusted)\n')[1].split('\n\nPOSTS')[0]);
+      expect([...block.kept].sort()).toEqual(['Moving off HubSpot, any CRM suggestions?', 'Which CRM should a 5-person agency use?']);
+      expect(block.skipped).toEqual(['Gong vs Avoma: I tested both for a month']);
     });
   });
 });

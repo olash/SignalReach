@@ -123,6 +123,73 @@ describe('Reddit', () => {
     expect(redditSearchQuery('"exact phrase please"')).toBe('"exact phrase please"');
     expect(redditSearchQuery('hubspot OR pipedrive')).toBe('hubspot OR pipedrive');
   });
+  describe('pages', () => {
+    const base = sc.posts[0];
+    // A page of `n` posts, newest first, one hour apart, starting `startHours` before `now`.
+    const now = Date.parse('2026-12-20T00:00:00Z');
+    const page = (n: number, startHours: number, after?: string) => ({
+      success: true,
+      after,
+      posts: Array.from({ length: n }, (_, i) => ({ ...base, id: `p${startHours + i}`, created_utc: (now - (startHours + i) * 3_600_000) / 1000 })),
+    });
+    const queries = () => fetchMock.mock.calls.map((c) => new URL(c[0]).searchParams);
+
+    it('follows the next page while it is full and inside the window, up to 3 on a first scan', async () => {
+      vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+      fetchMock.mockImplementation(async (url: string) => {
+        const after = new URL(url).searchParams.get('after');
+        const n = after ? Number(after.slice(1)) : 0;
+        return jsonResponse(page(25, n * 25, `t${n + 1}`));
+      });
+      const meter = { requests: 0 };
+      const posts = await redditScrapeCreatorsAdapter.search({ query: 'logo designer', communities: ['smallbusiness'], since: new Date(now - 30 * 86_400_000), limit: 25, deep: true, meter });
+      // Two searches (site-wide and the communities), three pages each.
+      expect(meter.requests).toBe(6);
+      expect(posts).toHaveLength(150);
+      expect(queries().filter((q) => q.get('after') === 't1')).toHaveLength(2);
+      expect(queries().some((q) => q.get('after') === 't3')).toBe(false);
+      expect(redditScrapeCreatorsAdapter.requests!({ deep: true })).toBe(6);
+      expect(redditScrapeCreatorsAdapter.requests!({ deep: false })).toBe(4);
+    });
+    it('stops at a short page, at the start of the window, and at 2 pages on later scans', async () => {
+      vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+      // Short page: one request per search.
+      fetchMock.mockImplementation(async () => jsonResponse(page(12, 0, 't1')));
+      let meter = { requests: 0 };
+      await redditScrapeCreatorsAdapter.search({ query: 'logo designer', communities: ['smallbusiness'], since: new Date(now - 30 * 86_400_000), limit: 25, deep: true, meter });
+      expect(meter.requests).toBe(2);
+      // Full page, but its oldest post is already before `since` (24 hours of posts, 12 hour window).
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async () => jsonResponse(page(25, 0, 't1')));
+      meter = { requests: 0 };
+      await redditScrapeCreatorsAdapter.search({ query: 'logo designer', communities: ['smallbusiness'], since: new Date(now - 12 * 3_600_000), limit: 25, deep: true, meter });
+      expect(meter.requests).toBe(2);
+      // Busy day on a later scan: 2 pages, no more.
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async (url: string) => {
+        const after = new URL(url).searchParams.get('after');
+        const n = after ? Number(after.slice(1)) : 0;
+        return jsonResponse(page(25, n * 2, `t${n + 1}`));
+      });
+      meter = { requests: 0 };
+      await redditScrapeCreatorsAdapter.search({ query: 'logo designer', communities: ['smallbusiness'], since: new Date(now - 2 * 86_400_000), limit: 25, meter });
+      expect(meter.requests).toBe(4);
+    });
+    it('reads the newest [Hiring] posts of the gig boards and marks them', async () => {
+      vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+      fetchMock.mockImplementation(async (url: string) => {
+        const q = new URL(url).searchParams.get('query')!;
+        return jsonResponse(q.includes('title:hiring') && q.startsWith('(subreddit:forhire') ? { success: true, posts: [{ ...base, id: 'gig1', title: '[Hiring] logo for my bakery' }] } : { success: true, posts: [] });
+      });
+      const meter = { requests: 0 };
+      const posts = await redditScrapeCreatorsAdapter.search({ query: 'logo designer', communities: ['smallbusiness'], since, limit: 25, gigBoards: ['forhire', 'r/slavelabour'], exclude: ['unpaid'], meter });
+      expect(posts).toEqual([expect.objectContaining({ externalId: 'gig1', via: 'gig-board' })]);
+      // Site-wide, the communities, and the gig boards.
+      expect(meter.requests).toBe(3);
+      expect(queries().map((q) => q.get('query'))).toContain('(subreddit:forhire OR subreddit:slavelabour) AND title:hiring NOT "unpaid"');
+      expect(redditScrapeCreatorsAdapter.requests!({ deep: true, gigBoards: ['forhire'] })).toBe(9);
+    });
+  });
   it('stays under Reddit\'s query length limit', () => {
     const q = redditSearchQuery('custom business software', Array.from({ length: 5 }, (_, i) => `a fairly long exclude phrase number ${i} here`));
     expect(q.length).toBeLessThanOrEqual(512);
@@ -193,6 +260,18 @@ describe('LinkedIn via ScrapeCreators', () => {
     expect(u.searchParams.get('date_posted')).toBe('last-week');
     expect(init.headers['x-api-key']).toBe('k');
     expect(linkedInScrapeCreatorsAdapter.minLookbackMs).toBe(7 * 24 * 3600 * 1000);
+  });
+  it('treats "no results" (404, free) as empty and counts only searches that cost a credit', async () => {
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'k');
+    fetchMock.mockImplementation(async () => jsonResponse({ success: false, message: 'No posts found' }, 404));
+    const meter = { requests: 0 };
+    const posts = await linkedInScrapeCreatorsAdapter.search({ query: 'looking for a logo designer', since, limit: 10, deep: true, meter });
+    expect(posts).toEqual([]);
+    expect(meter.requests).toBe(0);
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => jsonResponse(scli));
+    await linkedInScrapeCreatorsAdapter.search({ query: 'looking for a logo designer', since, limit: 10, meter });
+    expect(meter.requests).toBe(1);
   });
 });
 

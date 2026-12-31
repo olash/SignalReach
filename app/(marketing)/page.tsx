@@ -135,7 +135,7 @@ export default function Landing() {
             </h2>
             <p className="max-w-sm text-[15px] leading-relaxed text-muted">
               {automaticScans()
-                ? 'Three steps. The first takes two minutes. The other two happen every few hours while you get on with your work.'
+                ? 'Three steps. The first takes two minutes. After that, Pro and Agency scan every day on their own, and anyone can scan in one click.'
                 : 'Three steps. The first takes two minutes. After that, one click reads five networks for you.'}
             </p>
           </div>

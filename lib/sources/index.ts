@@ -49,7 +49,10 @@ export function withFallback(primary: SourceAdapter, fallback: SourceAdapter): S
         const status = err instanceof SourceError ? err.status : undefined;
         if (status !== undefined && status !== 401 && status !== 402 && status !== 403 && status < 500) throw err;
         console.error(`[sources] ${primary.provider} failed (${(err as Error).message}); using ${fallback.provider}`);
-        return fallback.search(params);
+        const posts = await fallback.search(params);
+        // A fallback that doesn't count its own requests still made one.
+        if (params.meter && !fallback.metered) params.meter.requests++;
+        return posts;
       }
     },
   };

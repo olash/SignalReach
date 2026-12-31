@@ -61,6 +61,21 @@ const DEFAULT_SUBREDDITS: Record<Persona, string[]> = {
 };
 
 /**
+ * Communities where clients post paid gigs with a "[Hiring]" tag. Service businesses read their
+ * newest posts every scan, whatever words the post uses.
+ */
+export const GIG_BOARDS = ['forhire', 'freelance_forhire', 'slavelabour', 'DesignJobs', 'HireaWriter', 'gameDevClassifieds'];
+const DEFAULT_GIG_BOARDS = ['forhire', 'freelance_forhire', 'slavelabour'];
+
+/** The gig boards a workspace reads: the general ones, plus any trade board its plan picked. */
+export function gigBoardsFor(persona: Persona, subreddits: readonly string[]): string[] {
+  if (persona === 'saas') return [];
+  const lower = new Set(subreddits.map((s) => s.toLowerCase()));
+  const trade = GIG_BOARDS.filter((b) => lower.has(b.toLowerCase()));
+  return [...new Set([...DEFAULT_GIG_BOARDS, ...trade])].slice(0, 6);
+}
+
+/**
  * Communities where almost every post sells, job-hunts or mirrors job boards. Never searched.
  * Gig boards with "[Hiring]" posts (forhire, freelance_forhire, DesignJobs) are allowed: the
  * Reddit search drops "[For Hire]" titles.

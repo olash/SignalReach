@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { isCompetitorAccount, matchTopics, normalize } from '@/lib/pipeline/matching';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gigMatches, isCompetitorAccount, matchTopics, normalize } from '@/lib/pipeline/matching';
 import { contentKey, contentKeys } from '@/lib/pipeline/dedupe';
 import { assessPost } from '@/lib/pipeline/quality';
-import { finishPlan, planKey, rulesPlan, spokenName, storedPlan } from '@/lib/pipeline/search-plan';
+import { finishPlan, gigBoardsFor, planKey, rulesPlan, spokenName, storedPlan } from '@/lib/pipeline/search-plan';
+import { usedCost } from '@/lib/pipeline/scan';
 import { bareName, hasDomain, productSubjects, requestPhrases, withArticle } from '@/lib/sources/queries';
-import { mapSocialDataTweet, xLatestQuery } from '@/lib/sources/twitter';
+import { mapSocialDataTweet, xLatestQuery, xSocialDataAdapter, xWideQuery } from '@/lib/sources/twitter';
 import { linkedInQueries, scrapeCreatorsDateWindow } from '@/lib/sources/linkedin';
 import { blueskyQueries } from '@/lib/sources/bluesky';
 import { redditCommunityQuery, redditSearchQuery } from '@/lib/sources/reddit';
@@ -142,6 +143,16 @@ describe('query builders', () => {
     expect(q.length).toBeLessThanOrEqual(500);
   });
 
+  it('also searches X widely for service businesses: the terms with any asking word, minus job ads', () => {
+    const q = xWideQuery({ query: 'need a logo', terms: ['logo designer', 'branding'], persona: 'freelancer', since, exclude: ['for hire'] })!;
+    expect(q.startsWith('("logo designer" OR branding) (need OR needed OR looking OR hire OR hiring OR recommend')).toBe(true);
+    expect(q).toContain('"anyone know"');
+    expect(q).toContain('-"is hiring" -"we\'re hiring" -"we are hiring" -"apply now"');
+    expect(q).toContain('-filter:retweets -filter:replies lang:en since:2026-12-21 -"for hire"');
+    expect(q.length).toBeLessThanOrEqual(500);
+    expect(xWideQuery({ query: 'ai notetaker', persona: 'saas', since })).toBeNull();
+  });
+
   it('pairs software and competitors with choosing words on X', () => {
     const p = { query: 'alternative to Otter.ai', terms: ['ai notetaker'], competitors: ['Otter.ai', 'Granola'] };
     expect(productSubjects(p)).toEqual(['"ai notetaker"', '"otter.ai"', '("Granola" (notetaker))']);
@@ -259,5 +270,88 @@ describe('persona-aware filter', () => {
     ]) {
       expect(assessPost({ title: null, content, community: null }, { persona: 'freelancer', subjectStems: ['design'] }).keep, content).toBe(false);
     }
+  });
+});
+
+describe('gig boards', () => {
+  const topics = [
+    { keyword: 'logo designer', terms: ['logo designer', 'brand identity designer'] },
+    { keyword: 'web developer', terms: ['website developer', 'webflow developer'] },
+  ];
+  it('matches a request by what it needs, however it is worded', () => {
+    expect(gigMatches('[Hiring] need someone to make a logo for my bakery', topics).keywords).toEqual(['logo designer']);
+    expect(gigMatches('[Hiring] Build my Webflow site, $800', topics).keywords).toEqual(['web developer']);
+    expect(gigMatches('[Hiring] rebrand: new brand identity and packaging', topics)).toMatchObject({ keywords: ['logo designer'], stems: expect.arrayContaining(['brand']) });
+  });
+  it("doesn't match on role words alone", () => {
+    expect(gigMatches('[Hiring] designer for a pitch deck', topics).keywords).toEqual([]);
+    expect(gigMatches('[Hiring] developer needed for a Discord bot', topics).keywords).toEqual([]);
+  });
+  it('keeps a real request and drops sellers', () => {
+    const ctx = (text: string) => ({ competitors: [], subjectStems: gigMatches(text, topics).stems, persona: 'freelancer' as const });
+    const ask = '[Hiring] need someone to make a logo for my bakery';
+    expect(assessPost({ title: ask, content: 'Budget $150, need it by Friday. DM me with your portfolio.', community: 'r/forhire' }, ctx(ask)).keep).toBe(true);
+    const sell = '[For Hire] logo designer, 10 years of experience';
+    expect(assessPost({ title: sell, content: 'Portfolio in my profile, $50 a logo.', community: 'r/forhire' }, ctx(sell))).toMatchObject({ keep: false, reason: 'seller' });
+  });
+  it('reads the general boards plus the trade boards a plan picked, for service businesses only', () => {
+    expect(gigBoardsFor('freelancer', ['startups', 'DesignJobs'])).toEqual(['forhire', 'freelance_forhire', 'slavelabour', 'DesignJobs']);
+    expect(gigBoardsFor('agency', [])).toEqual(['forhire', 'freelance_forhire', 'slavelabour']);
+    expect(gigBoardsFor('saas', ['forhire'])).toEqual([]);
+  });
+});
+
+describe('search allowance', () => {
+  const adapter = { platform: 'reddit', provider: 'x', cost: 1, search: async () => [] } as const;
+  it('charges nothing for counted searches that found nothing', () => {
+    expect(usedCost({ adapter: { ...adapter, metered: true }, cost: 2, meter: { requests: 0 }, ok: true })).toBe(0);
+  });
+  it('charges what the provider counted, up to the reservation', () => {
+    expect(usedCost({ adapter, cost: 6, meter: { requests: 2 }, ok: true })).toBe(2);
+    expect(usedCost({ adapter, cost: 6, meter: { requests: 9 }, ok: true })).toBe(6);
+    // Some pages ran before a later page failed.
+    expect(usedCost({ adapter, cost: 6, meter: { requests: 1 }, ok: false })).toBe(1);
+  });
+  it('charges the whole reservation for providers that don\'t count, and nothing for failures', () => {
+    expect(usedCost({ adapter, cost: 2, meter: { requests: 0 }, ok: true })).toBe(2);
+    expect(usedCost({ adapter, cost: 2, meter: { requests: 0 }, ok: false })).toBe(0);
+    expect(usedCost({ adapter: { ...adapter, cost: 0 }, cost: 0, meter: { requests: 3 }, ok: true })).toBe(0);
+  });
+});
+
+describe('SocialData paging', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const now = Date.parse('2026-12-28T00:00:00Z');
+  const tweet = (id: string, hoursAgo: number) => ({
+    id_str: id,
+    full_text: 'Can anyone recommend a good logo designer? Budget $300',
+    tweet_created_at: new Date(now - hoursAgo * 3_600_000).toISOString(),
+    user: { screen_name: 'baker', name: 'Baker' },
+  });
+  it('reads both queries until the window starts, at most 3 pages each, without repeats', async () => {
+    vi.stubEnv('SOCIALDATA_API_KEY', 'k');
+    const fetchMock = vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const page = Number(u.searchParams.get('cursor') ?? 0);
+      const wide = u.searchParams.get('query')!.includes('(need OR');
+      // Newest first; each page reaches 10 hours further back, and both queries find "shared".
+      const tweets = [tweet('shared', 0.5), tweet(wide ? `w${page}` : `e${page}`, page * 10 + 1)];
+      return new Response(JSON.stringify({ tweets, next_cursor: String(page + 1) }), { headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    // An 8-hour window: page 1 already reaches 11 hours back, so each query stops after 2 pages.
+    let meter = { requests: 0 };
+    const posts = await xSocialDataAdapter.search({ query: 'logo designer', terms: ['logo designer'], persona: 'agency', since: new Date(now - 8 * 3_600_000), limit: 25, meter });
+    expect(meter.requests).toBe(4);
+    expect(posts.map((p) => p.externalId).sort()).toEqual(['e0', 'e1', 'shared', 'w0', 'w1']);
+    // A 30-day window: 3 pages each, no more.
+    meter = { requests: 0 };
+    await xSocialDataAdapter.search({ query: 'logo designer', terms: ['logo designer'], persona: 'agency', since: new Date(now - 30 * 86_400_000), limit: 25, meter });
+    expect(meter.requests).toBe(6);
+    expect(xSocialDataAdapter.requests!({ persona: 'agency' })).toBe(6);
+    expect(xSocialDataAdapter.requests!({ persona: 'saas' })).toBe(3);
   });
 });

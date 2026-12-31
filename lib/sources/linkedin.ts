@@ -86,6 +86,7 @@ export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
   // Google indexes LinkedIn posts late, so always look back a week. Posts already stored are
   // skipped before scoring, so the overlap costs nothing beyond the search itself.
   minLookbackMs: 7 * 24 * 3600 * 1000,
+  metered: true,
   requests: ({ deep }) => (deep ? 2 : 1),
   async search(p: SearchParams) {
     const phrases = linkedInQueries(p, p.deep ? 2 : 1);
@@ -97,9 +98,11 @@ export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
           `https://api.scrapecreators.com/v1/linkedin/search/posts?${params}`,
           { provider: 'scrapecreators', headers: { 'x-api-key': env.scrapeCreatorsKey()! }, signal: p.signal },
         ).catch((err) => {
-          if (err instanceof SourceError && err.status === 404) return { posts: [] };
+          if (err instanceof SourceError && err.status === 404) return null;
           throw err;
         });
+        if (!data) return [];
+        if (p.meter) p.meter.requests++;
         return (data.posts ?? []).map(mapScrapeCreatorsLinkedInPost).filter((x): x is SourcePost => x !== null);
       }),
     );

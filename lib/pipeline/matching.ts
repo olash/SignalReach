@@ -256,6 +256,39 @@ export function matchTopics(text: string, topics: readonly KeywordTerms[], compe
   return { keywords, competitors: named.map((c) => c.replace(/\.(?:ai|io|com|app|co|so|dev|xyz|net|org|me|tv)$/i, '')), stems: [...stems] };
 }
 
+/** Role words almost every gig post has ("designer", "developer"): they say nothing on their own. */
+const ROLE_STEMS = new Set(
+  [
+    'designer', 'design', 'developer', 'development', 'develop', 'dev', 'agency', 'studio', 'freelance', 'freelancer',
+    'expert', 'specialist', 'consultant', 'service', 'company', 'professional', 'creator', 'remote', 'custom',
+    'senior', 'junior', 'experienced', 'partner', 'team', 'someone', 'person', 'help',
+  ].map(stem),
+);
+
+/**
+ * Looser matching for the newest "[Hiring]" posts of gig communities: a keyword counts when the
+ * post names the main word of one of its terms ("logo" for "logo designer", "website" for
+ * "website developer"), however the request is worded. Role words alone ("designer") don't
+ * count, since nearly every gig post has one.
+ */
+export function gigMatches(text: string, topics: readonly KeywordTerms[]): TopicMatch {
+  const tokens = new Set(stemmedTokens(text));
+  const keywords: string[] = [];
+  const stems = new Set<string>();
+  for (const t of topics) {
+    let hit = false;
+    for (const phrase of [t.keyword, ...t.terms]) {
+      const subject = parseKeyword(phrase).subjectStems;
+      const main = subject.filter((x) => !ROLE_STEMS.has(x));
+      if (main.length === 0 || !main.some((x) => tokens.has(x))) continue;
+      hit = true;
+      for (const x of main) if (tokens.has(x)) stems.add(x);
+    }
+    if (hit) keywords.push(t.keyword);
+  }
+  return { keywords, competitors: [], stems: [...stems] };
+}
+
 /**
  * True when the author is one of the competitors themselves ("FirefliesAI", "gong_io", a
  * company page named "Avoma"): their posts announce features, they don't ask for anything.

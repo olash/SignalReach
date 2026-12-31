@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ListeningScreen } from '@/components/listening/listening-screen';
 import { requireWorkspace } from '@/lib/auth';
-import { describeInterval } from '@/lib/plans';
+import { describeInterval, scansAutomatically } from '@/lib/plans';
 import { availablePlatforms } from '@/lib/sources';
 import { getUsage } from '@/lib/usage';
 import type { SearchPlan } from '@/lib/pipeline/search-plan';
@@ -41,6 +41,7 @@ export default async function ListeningPage({ params }: { params: Promise<{ work
         keywords: ownerLimits.keywordsPerWorkspace,
         platforms: ownerLimits.platforms,
         interval: describeInterval(ownerLimits.scanIntervalMinutes),
+        automatic: scansAutomatically(ownerLimits),
         manualScans: ownerLimits.manualScansPerMonth,
         searches: ownerLimits.searchesPerMonth,
         planName: ownerLimits.name,

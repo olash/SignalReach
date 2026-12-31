@@ -1,6 +1,6 @@
 import { Check, Minus } from '@phosphor-icons/react/ssr';
 import type { ReactNode } from 'react';
-import { automaticScans, describeInterval, PLANS, type PlanTier } from '@/lib/plans';
+import { describeInterval, PLANS, scansAutomatically, type PlanTier } from '@/lib/plans';
 import { PLATFORM_META } from '@/lib/platforms';
 import { cn } from '@/lib/utils';
 
@@ -18,8 +18,8 @@ export function planFeatures(plan: PlanTier): { label: string; included: boolean
   return [
     { label: `${p.workspaces} workspace${p.workspaces === 1 ? '' : 's'}${plan === 'agency' ? ' (one per client)' : ''}`, included: true },
     { label: `${p.keywordsPerWorkspace} keywords per workspace`, included: true },
-    automaticScans()
-      ? { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)}`, included: true }
+    scansAutomatically(p)
+      ? { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)}, plus Scan now any time`, included: true }
       : { label: `${p.manualScansPerMonth.toLocaleString('en-US')} scans / month, whenever you choose`, included: true },
     { label: `${p.draftsPerMonth.toLocaleString()} AI reply drafts / month`, included: true },
     { label: platformsLabel(plan), included: true },

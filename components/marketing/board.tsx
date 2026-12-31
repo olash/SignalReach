@@ -159,7 +159,7 @@ export function ConversationBoard() {
           <br />1 inbox.
           <br />0 doomscrolling.
         </p>
-        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, X, LinkedIn, Hacker News and Bluesky, read for you {automaticScans() ? 'on a schedule' : 'in one click'}.</p>
+        <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/75">Reddit, X, LinkedIn, Hacker News and Bluesky, read for you {automaticScans() ? 'every day or in one click' : 'in one click'}.</p>
       </QuoteCard>
       <ConvoCard c={CONVOS[1]} />
       <DraftCard />

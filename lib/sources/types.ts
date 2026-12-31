@@ -18,6 +18,11 @@ export interface SourcePost {
   engagement: { likes?: number; replies?: number; reposts?: number; score?: number };
   /** The post carries a link (card, link facet, URL entity). Sellers usually do. */
   hasLink?: boolean;
+  /**
+   * How the post was found when it wasn't a keyword search: 'gig-board' for the newest
+   * "[Hiring]" posts of a gig community, which are matched more loosely (see gigMatches).
+   */
+  via?: 'gig-board';
 }
 
 export interface SearchParams {
@@ -38,6 +43,10 @@ export interface SearchParams {
   limit: number;
   /** The workspace's exclude phrases. Providers that support it leave them out of the search. */
   exclude?: readonly string[];
+  /** Gig communities whose newest "[Hiring]" posts to read too (Reddit, service businesses). */
+  gigBoards?: readonly string[];
+  /** Providers that read a variable number of pages count each paid request here. */
+  meter?: { requests: number };
   signal?: AbortSignal;
 }
 
@@ -53,7 +62,10 @@ export interface SourceAdapter {
   /** Paid credits one request uses. Scheduled scans skip searches that keep finding nothing. */
   cost?: number;
   /** Requests one search makes, when more than one. Paid credits per search = cost × requests. */
-  requests?: (p: Pick<SearchParams, 'deep'>) => number;
+  /** The adapter counts every paid request it makes in `meter` (searches with no results that cost nothing aren't counted). */
+  metered?: boolean;
+  /** Paid requests one search is expected to use (the scan reserves this much, then settles up with `meter`). */
+  requests?: (p: Pick<SearchParams, 'deep' | 'gigBoards' | 'persona'>) => number;
   search(params: SearchParams): Promise<SourcePost[]>;
 }
 

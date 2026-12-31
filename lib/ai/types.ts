@@ -29,6 +29,12 @@ export interface OfferProfile {
   notOffered?: string | null;
 }
 
+/** Short texts of earlier posts the business acted on: kept (saved, replied...) or dismissed. */
+export interface ScoringExamples {
+  kept: string[];
+  skipped: string[];
+}
+
 export interface PostToScore {
   id: string;
   platform: Platform;

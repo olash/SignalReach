@@ -78,12 +78,12 @@ export function ListeningScreen({
   searchPlan: { topics: { keyword: string; terms: string[] }[]; competitors: string[]; subreddits: string[] } | null;
   runs: Run[];
   searchStats: SearchStat[];
-  limits: { keywords: number; platforms: Platform[]; interval: string; manualScans: number; searches: number; planName: string };
+  limits: { keywords: number; platforms: Platform[]; interval: string; automatic: boolean; manualScans: number; searches: number; planName: string };
   manualScansUsed: number;
   searchesUsed: number | null;
   available: Record<Platform, boolean>;
 }) {
-  const automatic = automaticScans();
+  const automatic = limits.automatic;
   const router = useRouter();
   const includes = keywords.filter((k) => k.kind === 'include');
   const excludes = keywords.filter((k) => k.kind === 'exclude');
@@ -321,7 +321,7 @@ export function ListeningScreen({
               {automatic ? (
                 <Row label="Next automatic scan" value={workspace.nextScanAt ? timeUntil(workspace.nextScanAt) : 'Soon'} />
               ) : (
-                <Row label="Automatic scans" value="Paused" />
+                <Row label="Automatic scans" value={automaticScans() ? 'On Pro and Agency' : 'Paused'} />
               )}
               <Row label={automatic ? 'Manual scans this month' : 'Scans this month'} value={`${manualScansUsed} / ${limits.manualScans}`} />
               <Row

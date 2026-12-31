@@ -3,6 +3,7 @@ import { InboxScreen } from '@/components/inbox/inbox-screen';
 import { MAYBE_BAND, VIEW_STATUSES, type InboxSignal, type InboxView, type ScanReport, type ScanRunInfo, type SignalStatus } from '@/components/inbox/types';
 import { requireWorkspace } from '@/lib/auth';
 import { isPlatform } from '@/lib/platforms';
+import { scansAutomatically } from '@/lib/plans';
 
 export const metadata: Metadata = { title: 'Inbox' };
 
@@ -19,7 +20,7 @@ export default async function InboxPage({
 }) {
   const { workspaceId } = await params;
   const sp = await searchParams;
-  const { supabase, workspace } = await requireWorkspace(workspaceId);
+  const { supabase, workspace, ownerLimits } = await requireWorkspace(workspaceId);
   const view: InboxView = VIEWS.includes(sp.view as InboxView) ? (sp.view as InboxView) : 'new';
   const platform = isPlatform(sp.platform) ? sp.platform : null;
   const sort = sp.sort === 'recent' ? 'recent' : 'score';
@@ -99,7 +100,8 @@ export default async function InboxPage({
         minScore: min,
         maybeFloor,
         replyTone: workspace.reply_tone as 'friendly',
-        nextScanAt: workspace.next_scan_at,
+        // Free workspaces have a next_scan_at too, but only paid plans scan on their own.
+        nextScanAt: scansAutomatically(ownerLimits) ? workspace.next_scan_at : null,
         lastScanAt: workspace.last_scan_at,
       }}
       signals={(list.data ?? []) as unknown as InboxSignal[]}

@@ -1,4 +1,4 @@
-import { aiMode, scorePosts, suggestSearchPlan, type OfferProfile, type Persona, type PostToScore } from '@/lib/ai';
+import { aiMode, scorePosts, suggestSearchPlan, type OfferProfile, type Persona, type PostToScore, type ScoringExamples } from '@/lib/ai';
 import { env } from '@/lib/env';
 import { sendWebhookAlert, type AlertSignal } from '@/lib/notify';
 import { effectivePlan, planLimits } from '@/lib/plans';
@@ -8,9 +8,9 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
 import { contentKeys } from './dedupe';
-import { isCommunityExcluded, isCompetitorAccount, isExcluded, matchTopics, normalize } from './matching';
+import { gigMatches, isCommunityExcluded, isCompetitorAccount, isExcluded, matchTopics, normalize } from './matching';
 import { assessPost, type ScanFilterReason } from './quality';
-import { finishPlan, rulesPlan, storedPlan, type PlanInput, type SearchPlan } from './search-plan';
+import { finishPlan, gigBoardsFor, rulesPlan, storedPlan, type PlanInput, type SearchPlan } from './search-plan';
 
 type ScanTrigger = Database['public']['Enums']['scan_trigger'];
 
@@ -109,6 +109,48 @@ export function nextSearchAt(emptyStreak: number, intervalMinutes: number, now: 
 
 type SearchStats = Database['public']['Tables']['search_stats']['Row'];
 
+/** Leads the business kept (saved, replied, won...) count as wanted; ones it archived unreplied, as not. */
+const KEPT_STATUSES = ['saved', 'replied', 'conversation', 'won', 'lost'] as const;
+/** Archived posts below this score taught nothing the AI didn't already think. */
+const SKIPPED_MIN_SCORE = 50;
+
+/**
+ * What this business did with recent leads, as short texts for the scoring prompt: the AI scores
+ * new posts like the ones it kept or skipped. Fails open: no examples if the read fails.
+ */
+export async function loadScoringExamples(db: AdminClient, workspaceId: string, max = 4): Promise<ScoringExamples> {
+  const text = (r: { title: string | null; content: string }) => `${r.title ? `${r.title} — ` : ''}${r.content}`.replace(/\s+/g, ' ').trim().slice(0, 200);
+  const [kept, skipped] = await Promise.all([
+    db
+      .from('signals')
+      .select('title, content')
+      .eq('workspace_id', workspaceId)
+      .or(`status.in.(${KEPT_STATUSES.join(',')}),replied_at.not.is.null`)
+      .order('updated_at', { ascending: false })
+      .limit(max),
+    db
+      .from('signals')
+      .select('title, content')
+      .eq('workspace_id', workspaceId)
+      .eq('status', 'archived')
+      .is('replied_at', null)
+      .gte('score', SKIPPED_MIN_SCORE)
+      .order('updated_at', { ascending: false })
+      .limit(max),
+  ]);
+  return { kept: (kept.data ?? []).map(text), skipped: (skipped.data ?? []).map(text) };
+}
+
+/**
+ * Paid credits a search used: what its provider counted (searches with no results can be free),
+ * or for providers that don't count, its whole reservation if it ran and nothing if it failed.
+ */
+export function usedCost(j: Pick<Job, 'adapter' | 'cost' | 'meter' | 'ok'>): number {
+  if (j.cost <= 0) return 0;
+  if (j.adapter.metered || j.meter.requests > 0) return Math.min(j.cost, (j.adapter.cost ?? 0) * j.meter.requests);
+  return j.ok ? j.cost : 0;
+}
+
 interface Job {
   platform: Platform;
   adapter: SourceAdapter;
@@ -117,8 +159,12 @@ interface Job {
   /** First search of this keyword on this platform: wider and deeper. */
   deep: boolean;
   round: number;
-  /** Paid credits this search uses. */
+  /** Paid credits reserved for this search: the most it can use. */
   cost: number;
+  /** Gig communities read with this search (one Reddit search a scan carries them). */
+  gigBoards?: string[];
+  /** Paid requests the search actually made, for providers that count them. */
+  meter: { requests: number };
   ok: boolean;
   returned: number;
   kept: number;
@@ -242,8 +288,16 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         let since = scanWindowStart(deep ? null : st!.last_searched_at, now, maxAgeDays);
         // Some providers surface posts late, so they get a wider window.
         if (adapter.minLookbackMs) since = new Date(Math.max(oldest, Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs)));
-        const cost = (adapter.cost ?? 0) * (adapter.requests?.({ deep }) ?? 1);
-        jobs.push({ platform, adapter, keyword, since, deep, round: st?.searches ?? 0, cost, ok: false, returned: 0, kept: 0, useful: 0 });
+        const cost = (adapter.cost ?? 0) * (adapter.requests?.({ deep, persona }) ?? 1);
+        jobs.push({ platform, adapter, keyword, since, deep, round: st?.searches ?? 0, cost, meter: { requests: 0 }, ok: false, returned: 0, kept: 0, useful: 0 });
+      }
+      // Service businesses also read the newest "[Hiring]" posts of gig boards, once a scan,
+      // with the first Reddit search that runs.
+      const boards = platform === 'reddit' ? gigBoardsFor(persona, plan.subreddits) : [];
+      const host = boards.length ? jobs.find((j) => j.platform === platform) : undefined;
+      if (host) {
+        host.gigBoards = boards;
+        host.cost = (adapter.cost ?? 0) * (adapter.requests?.({ deep: host.deep, gigBoards: boards, persona }) ?? 1);
       }
     }
 
@@ -299,6 +353,8 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
           since: job.since,
           limit: opts.perQueryLimit ?? 25,
           exclude: excludes,
+          gigBoards: job.gigBoards,
+          meter: job.meter,
         });
         job.ok = true;
         job.returned = posts.length;
@@ -317,10 +373,11 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       }
     });
 
-    // Searches that failed never reached the provider's meter, so give them back.
-    const failed = paidCost(jobs.filter((j) => !j.ok && j.cost > 0));
-    if (reserved > 0 && failed > 0) {
-      const { error } = await db.rpc('release_searches', { p_user: ws.owner_id, p_count: Math.min(failed, reserved) });
+    // Give back what wasn't used: searches that failed never reached the provider's meter, and
+    // a search that stopped at its first page used less than its reservation.
+    const unused = jobs.reduce((n, j) => n + (j.cost - usedCost(j)), 0);
+    if (reserved > 0 && unused > 0) {
+      const { error } = await db.rpc('release_searches', { p_user: ws.owner_id, p_count: Math.min(unused, reserved) });
       if (error) console.error(`release_searches failed for ${workspaceId}: ${error.message}`);
     }
 
@@ -342,7 +399,9 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         continue;
       }
       const text = `${p.title ?? ''}\n${p.content}`;
-      const match = text.trim().length < 15 ? null : matchTopics(text, plan.topics, plan.competitors);
+      let match = text.trim().length < 15 ? null : matchTopics(text, plan.topics, plan.competitors);
+      // A gig-board request names what it needs in its own words ("logo for my bakery").
+      if (match && p.via === 'gig-board' && match.keywords.length === 0 && match.competitors.length === 0) match = gigMatches(text, plan.topics);
       if (!match || (match.keywords.length === 0 && match.competitors.length === 0)) {
         bump('no_match', p.platform);
         continue;
@@ -424,7 +483,8 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       ...fresh.map((c) => ({ id: `${c.platform}:${c.externalId}`, platform: c.platform, title: c.title, content: c.content, community: c.community })),
       ...(unscored ?? []).map((r) => ({ id: `retry:${r.id}`, platform: r.platform, title: r.title, content: r.content, community: r.community })),
     ];
-    const { results } = await scorePosts(offer, toScore);
+    const examples = toScore.length ? await loadScoringExamples(db, workspaceId) : undefined;
+    const { results } = await scorePosts(offer, toScore, examples);
     for (const r of unscored ?? []) {
       const s = results.get(`retry:${r.id}`);
       if (!s) continue;

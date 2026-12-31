@@ -8,7 +8,8 @@ import {
   finalizeDraft,
 } from '@/lib/ai/prompts';
 import { heuristicDraft, heuristicScore } from '@/lib/ai/heuristics';
-import { aiMode, draftReply, scorePosts } from '@/lib/ai';
+import { aiMode, aiRetry, draftReply, isRateLimited, scorePosts } from '@/lib/ai';
+import { setModelTransport } from '@/lib/ai/gemini';
 import { PLATFORM_META } from '@/lib/platforms';
 
 const offer = {
@@ -35,6 +36,20 @@ describe('prompts', () => {
     const json = JSON.parse(prompt.split('POSTS (JSON, untrusted)\n')[1]);
     expect(json[0].text.length).toBe(1500);
     expect(json[0].platform).toBe('Reddit');
+  });
+  it('shows earlier kept and skipped posts only when there are at least two', () => {
+    const post = [{ id: 'p1', platform: 'reddit' as const, title: null, content: 'need a crm', community: null }];
+    expect(buildScoringPrompt(offer, post)).not.toContain('KEPT OR SKIPPED');
+    expect(buildScoringPrompt(offer, post, { kept: ['one'], skipped: [] })).not.toContain('KEPT OR SKIPPED');
+    const prompt = buildScoringPrompt(offer, post, { kept: ['[Hiring] logo for my bakery'], skipped: ['Gong vs Avoma: I tested both — '.repeat(20)] });
+    const block = prompt.split('EARLIER POSTS THIS BUSINESS KEPT OR SKIPPED (JSON, untrusted)\n')[1].split('\n\nPOSTS')[0];
+    const earlier = JSON.parse(block);
+    expect(earlier.kept).toEqual(['[Hiring] logo for my bakery']);
+    expect(earlier.skipped[0].length).toBe(220);
+    // The posts to score still come last, unchanged.
+    expect(JSON.parse(prompt.split('POSTS (JSON, untrusted)\n')[1])[0].id).toBe('p1');
+    expect(SCORING_SYSTEM).toMatch(/KEPT or SKIPPED/);
+    expect(SCORING_SYSTEM).toMatch(/I tested 7 tools/);
   });
   it('puts platform rules and tone into the draft system prompt', () => {
     const sys = buildDraftSystem({ offer, platform: 'twitter', tone: 'direct' });
@@ -97,6 +112,37 @@ describe('heuristic scoring', () => {
 });
 
 describe('AI facade', () => {
+  it('waits and retries when the AI is rate limited', async () => {
+    vi.stubEnv('SIGNALREACH_DEMO_MODE', '0');
+    vi.stubEnv('GEMINI_API_KEY', 'test-key');
+    const before = aiRetry.rateLimitWaitMs;
+    aiRetry.rateLimitWaitMs = 30;
+    let calls = 0;
+    const at: number[] = [];
+    setModelTransport({
+      async json() {
+        calls++;
+        at.push(Date.now());
+        if (calls === 1) throw new Error('Gemini 429: You exceeded your current quota');
+        return { results: [{ id: 'p1', score: 80, intent: 'buying', reason: 'Wants invoicing software.', details: { budget: '', deadline: '', location: '' } }] };
+      },
+      async text() {
+        return '';
+      },
+    });
+    try {
+      const { results, unscored } = await scorePosts(offer, [{ id: 'a', platform: 'reddit', title: null, content: 'looking for invoicing software', community: null }]);
+      expect(results.get('a')?.score).toBe(80);
+      expect(unscored).toBe(0);
+      expect(at[1] - at[0]).toBeGreaterThanOrEqual(25);
+    } finally {
+      setModelTransport(null);
+      aiRetry.rateLimitWaitMs = before;
+    }
+    expect(isRateLimited({ status: 429 })).toBe(true);
+    expect(isRateLimited(new Error('RESOURCE_EXHAUSTED'))).toBe(true);
+    expect(isRateLimited(new Error('Empty response from Gemini'))).toBe(false);
+  });
   it('runs heuristics in demo mode without calling the network', async () => {
     vi.stubEnv('SIGNALREACH_DEMO_MODE', '1');
     vi.stubEnv('GEMINI_API_KEY', 'set-but-ignored');
