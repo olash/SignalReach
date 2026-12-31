@@ -17,7 +17,8 @@ import { PLATFORMS, PLATFORM_META, type Platform } from '@/lib/platforms';
 import { ago, cn, timeUntil } from '@/lib/utils';
 import { SignalDetail } from './signal-detail';
 import { SignalCard, SignalRow } from './signal-row';
-import { VIEW_STATUSES, type InboxSignal, type InboxView, type InboxWorkspace, type ScanRunInfo, type SignalStatus } from './types';
+import { ScanReportCard } from './scan-report';
+import { VIEW_STATUSES, type InboxSignal, type InboxView, type InboxWorkspace, type ScanReport, type ScanRunInfo, type SignalStatus } from './types';
 import { useScan } from './use-scan';
 
 interface Filters {
@@ -35,15 +36,17 @@ export function InboxScreen({
   filters,
   initialSelected,
   latestRun,
+  report,
   hasKeywords,
   welcome,
 }: {
   workspace: InboxWorkspace;
   signals: InboxSignal[];
-  counts: { new: number; low: number; saved: number; replied: number };
+  counts: { new: number; maybe: number; low: number; saved: number; replied: number };
   filters: Filters;
   initialSelected: string | null;
   latestRun: ScanRunInfo | null;
+  report: ScanReport | null;
   hasKeywords: boolean;
   welcome: boolean;
 }) {
@@ -244,6 +247,7 @@ export function InboxScreen({
 
   const emptyCopy: Record<InboxView, { title: string; body: string }> = {
     new: { title: 'Inbox zero', body: 'Nothing new above your score threshold. New signals land here after each scan.' },
+    maybe: { title: 'No maybes', body: `Posts scoring ${workspace.maybeFloor}–${workspace.minScore - 1} land here: possible leads worth a quick look.` },
     saved: { title: 'Nothing saved', body: 'Press S on a signal to save it for later.' },
     replied: { title: 'No replies yet', body: 'Signals you reply to show up here and in your pipeline.' },
     all: { title: 'No signals yet', body: 'Run a scan to pull in matching posts.' },
@@ -251,13 +255,15 @@ export function InboxScreen({
   };
 
   const lowToggle =
-    filters.view === 'new' && counts.low > 0 ? (
+    filters.view === 'new' && counts.low + counts.maybe > 0 ? (
       <button
         onClick={() => setParams({ low: filters.showLow ? null : '1' })}
         className="mx-auto my-2 block rounded-full px-4 py-2 text-center text-xs font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink"
         data-testid="toggle-low"
       >
-        {filters.showLow ? `Hide ${counts.low} below your ${workspace.minScore}+ threshold` : `Show ${counts.low} lower-intent signal${counts.low === 1 ? '' : 's'} (below ${workspace.minScore})`}
+        {filters.showLow
+          ? `Hide signals below your ${workspace.minScore}+ threshold`
+          : `Show ${counts.low + counts.maybe} lower-intent signal${counts.low + counts.maybe === 1 ? '' : 's'} (below ${workspace.minScore})`}
       </button>
     ) : null;
 
@@ -296,6 +302,7 @@ export function InboxScreen({
           onChange={(v) => setParams({ view: v, low: null })}
           options={[
             { value: 'new', label: 'New', count: counts.new },
+            { value: 'maybe', label: 'Maybe', count: counts.maybe },
             { value: 'saved', label: 'Saved', count: counts.saved },
             { value: 'replied', label: 'Replied', count: counts.replied },
             { value: 'all', label: 'All' },
@@ -367,6 +374,10 @@ export function InboxScreen({
             <span className="font-bold">Your first scan is running.</span> Signals will appear here as they are scored. This usually takes under a minute.
           </span>
         </div>
+      )}
+
+      {report && !scanning && (filters.view === 'new' || filters.view === 'maybe') && !filters.q && !filters.platform && (
+        <ScanReportCard report={report} workspaceId={workspace.id} minScore={workspace.minScore} onShowMaybe={() => setParams({ view: 'maybe', low: null })} />
       )}
 
       {layout === 'board' ? (

@@ -6,6 +6,8 @@ import { cn, timeAgo } from '@/lib/utils';
 import { HighlightText } from './highlight-text';
 import type { InboxSignal } from './types';
 
+const hasDetails = (s: InboxSignal) => !!(s.details?.budget || s.details?.deadline || s.details?.location);
+
 const STATUS_CHIP: Partial<Record<InboxSignal['status'], string>> = {
   saved: 'Saved',
   replied: 'Replied',
@@ -13,6 +15,29 @@ const STATUS_CHIP: Partial<Record<InboxSignal['status'], string>> = {
   won: 'Won',
   lost: 'Lost',
 };
+
+/** Budget, deadline and location the AI found, as short chips. */
+export function DetailChips({ details, className }: { details: InboxSignal['details'] | null | undefined; className?: string }) {
+  const chips = [details?.budget, details?.deadline, details?.location].filter((c): c is string => !!c && c.trim().length > 0);
+  if (chips.length === 0) return null;
+  return (
+    <span className={cn('flex flex-wrap items-center gap-1', className)}>
+      {chips.map((c) => (
+        <span key={c} className="max-w-[14rem] truncate rounded-full bg-lemon/60 px-1.5 py-px text-[10px] font-bold text-ink">
+          {c}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Unscored() {
+  return (
+    <span className="rounded-full px-1.5 py-px text-[10px] font-semibold text-muted ring-1 ring-inset ring-ink/15" title="The AI couldn't score this yet; it is retried on the next scan.">
+      Not scored yet
+    </span>
+  );
+}
 
 export const SignalRow = memo(function SignalRow({
   signal,
@@ -69,9 +94,11 @@ export const SignalRow = memo(function SignalRow({
         <p className={cn('mt-1 line-clamp-2 text-[14px] leading-[1.5]', unread ? 'text-ink' : 'text-ink/75')}>
           <HighlightText text={headline} terms={s.matched_keywords ?? []} intent={s.intent} max={2} />
         </p>
-        {(s.intent && s.intent !== 'other') || STATUS_CHIP[s.status] ? (
-          <div className="mt-2 flex items-center gap-1.5">
+        {(s.intent && s.intent !== 'other') || STATUS_CHIP[s.status] || s.score === null || hasDetails(s) ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {s.score === null && <Unscored />}
             {s.intent && s.intent !== 'other' && <IntentChip intent={s.intent} size="xs" />}
+            <DetailChips details={s.details} />
             {STATUS_CHIP[s.status] && (
               <span className="rounded-full bg-ink/[0.06] px-1.5 py-px text-[10px] font-semibold text-muted">{STATUS_CHIP[s.status]}</span>
             )}
@@ -115,8 +142,10 @@ export const SignalCard = memo(function SignalCard({
         <HighlightText text={body} terms={s.matched_keywords ?? []} intent={s.intent} max={3} />
       </span>
       {s.score_reason && <span className="mt-3 block border-l-2 border-ink/15 pl-2.5 text-xs leading-relaxed text-muted">{s.score_reason}</span>}
-      <span className="mt-3 flex items-center gap-1.5">
+      <span className="mt-3 flex flex-wrap items-center gap-1.5">
+        {s.score === null && <Unscored />}
         {s.intent && s.intent !== 'other' && <IntentChip intent={s.intent} size="xs" />}
+        <DetailChips details={s.details} />
         {STATUS_CHIP[s.status] && <span className="rounded-full bg-ink/[0.06] px-1.5 py-px text-[10px] font-semibold text-muted">{STATUS_CHIP[s.status]}</span>}
       </span>
     </button>

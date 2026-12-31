@@ -53,6 +53,8 @@ export async function generateDraft(input: { signalId: string; tone: Tone; instr
           productName: workspace.product_name,
           offerSummary: workspace.offer_summary,
           idealCustomer: workspace.ideal_customer,
+          serviceArea: workspace.service_area,
+          notOffered: workspace.not_offered,
           painPoints: workspace.pain_points,
           competitors: workspace.competitors,
         },

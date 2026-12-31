@@ -64,6 +64,7 @@ export function ListeningScreen({
   workspace,
   canEdit,
   keywords,
+  searchPlan,
   runs,
   searchStats,
   limits,
@@ -74,6 +75,7 @@ export function ListeningScreen({
   workspace: { id: string; platforms: Platform[]; minScore: number; excludedCommunities: string[]; lastScanAt: string | null; nextScanAt: string | null };
   canEdit: boolean;
   keywords: Keyword[];
+  searchPlan: { topics: { keyword: string; terms: string[] }[]; competitors: string[]; subreddits: string[] } | null;
   runs: Run[];
   searchStats: SearchStat[];
   limits: { keywords: number; platforms: Platform[]; interval: string; manualScans: number; searches: number; planName: string };
@@ -158,6 +160,7 @@ export function ListeningScreen({
             />
             <CardBody className="space-y-4">
               <KeywordList items={includes} onRemove={remove} tone="include" quiet={quiet} />
+              {searchPlan && <HowWeSearch plan={searchPlan} keywords={includes.map((k) => k.term)} />}
               {quiet.size > 0 && (
                 <p className="flex items-start gap-1.5 text-xs text-muted" data-testid="quiet-keywords">
                   <Clock className="mt-px h-3.5 w-3.5 shrink-0" weight="bold" />
@@ -238,7 +241,7 @@ export function ListeningScreen({
             </CardBody>
           </Card>
 
-          <Card>
+          <Card id="threshold" className="scroll-mt-6">
             <CardHeader title="Filters" description="Tune what reaches your inbox." />
             <CardBody className="space-y-6">
               <div>
@@ -407,6 +410,46 @@ function RunIcon({ status }: { status: Run['status'] }) {
   if (status === 'succeeded') return <CheckCircle className="h-4 w-4 text-success" weight="fill" aria-label="Succeeded" />;
   if (status === 'partial') return <Warning className="h-4 w-4 text-ink" weight="fill" aria-label="Partly succeeded" />;
   return <XCircle className="h-4 w-4 text-danger" weight="fill" aria-label="Failed" />;
+}
+
+/** The phrases, product names and communities each keyword is actually searched with. */
+function HowWeSearch({ plan, keywords }: { plan: NonNullable<Parameters<typeof ListeningScreen>[0]['searchPlan']>; keywords: string[] }) {
+  const topics = plan.topics.filter((t) => keywords.includes(t.keyword) && t.terms.length > 0);
+  if (topics.length === 0 && plan.competitors.length === 0) return null;
+  return (
+    <details className="group rounded-2xl bg-canvas px-4 py-3 text-[13px] ring-1 ring-inset ring-ink/[0.05]" data-testid="search-plan">
+      <summary className="cursor-pointer select-none font-bold text-ink marker:text-muted">How we search for these</summary>
+      <p className="mt-1.5 text-xs text-muted">
+        Each keyword is searched with the short phrases buyers actually write. A post that uses any of them counts. Rebuilt when you change your keywords or offer.
+      </p>
+      <dl className="mt-3 space-y-2">
+        {topics.map((t) => (
+          <div key={t.keyword}>
+            <dt className="text-xs font-semibold text-muted">{t.keyword}</dt>
+            <dd className="mt-1 flex flex-wrap gap-1">
+              {t.terms.map((term) => (
+                <span key={term} className="rounded-full bg-panel px-2 py-0.5 text-2xs font-semibold ring-1 ring-ink/10">
+                  {term}
+                </span>
+              ))}
+            </dd>
+          </div>
+        ))}
+        {plan.competitors.length > 0 && (
+          <div>
+            <dt className="text-xs font-semibold text-muted">Products people switch from</dt>
+            <dd className="mt-1 text-xs text-ink">{plan.competitors.join(', ')}</dd>
+          </div>
+        )}
+        {plan.subreddits.length > 0 && (
+          <div>
+            <dt className="text-xs font-semibold text-muted">Communities we also search</dt>
+            <dd className="mt-1 text-xs text-ink">{plan.subreddits.map((r) => `r/${r.replace(/^r\//i, '')}`).join(', ')}</dd>
+          </div>
+        )}
+      </dl>
+    </details>
+  );
 }
 
 function KeywordList({ items, onRemove, tone, quiet }: { items: Keyword[]; onRemove: (id: string) => void; tone: 'include' | 'exclude'; quiet?: Map<string, number> }) {

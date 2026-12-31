@@ -524,7 +524,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     const finishedAt = new Date();
     await db
       .from('scan_runs')
-      .update({ status, finished_at: finishedAt.toISOString(), fetched, matched, inserted, filtered, skipped, errors })
+      .update({ status, finished_at: finishedAt.toISOString(), fetched, matched, inserted, filtered, skipped, errors, by_platform: byPlatform as NonNullable<Json> })
       .eq('id', scanRunId!);
     await db
       .from('workspaces')

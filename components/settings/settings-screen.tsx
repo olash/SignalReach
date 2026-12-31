@@ -44,6 +44,8 @@ export function SettingsScreen({
     product_name: ws.product_name ?? '',
     offer_summary: ws.offer_summary ?? '',
     ideal_customer: ws.ideal_customer ?? '',
+    service_area: ws.service_area ?? '',
+    not_offered: ws.not_offered ?? '',
     pain_points: ws.pain_points,
     competitors: ws.competitors,
   });
@@ -126,6 +128,28 @@ export function SettingsScreen({
                 <Textarea id="icp" rows={2} value={profile.ideal_customer} onChange={(e) => setProfile({ ...profile, ideal_customer: e.target.value })} disabled={!isAdmin} maxLength={1000} />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Where you work" htmlFor="area" hint="So leads in places you can't serve score lower. Leave empty if anywhere.">
+                  <Input
+                    id="area"
+                    value={profile.service_area}
+                    onChange={(e) => setProfile({ ...profile, service_area: e.target.value })}
+                    disabled={!isAdmin}
+                    maxLength={200}
+                    placeholder="Remote, worldwide · or · London and the South East"
+                  />
+                </Field>
+                <Field label="What you don't offer" htmlFor="not-offered" hint="Requests for these score lower.">
+                  <Input
+                    id="not-offered"
+                    value={profile.not_offered}
+                    onChange={(e) => setProfile({ ...profile, not_offered: e.target.value })}
+                    disabled={!isAdmin}
+                    maxLength={500}
+                    placeholder="Mobile apps, printing, full-time roles"
+                  />
+                </Field>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Problems you solve" htmlFor="pains">
                   <TagInput id="pains" value={profile.pain_points} onChange={(v) => setProfile({ ...profile, pain_points: v })} max={8} disabled={!isAdmin} />
                 </Field>
@@ -146,6 +170,8 @@ export function SettingsScreen({
                       product_name: profile.product_name.trim() || null,
                       offer_summary: profile.offer_summary.trim() || null,
                       ideal_customer: profile.ideal_customer.trim() || null,
+                      service_area: profile.service_area.trim() || null,
+                      not_offered: profile.not_offered.trim() || null,
                     })
                   }
                 >

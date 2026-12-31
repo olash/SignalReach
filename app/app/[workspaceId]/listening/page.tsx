@@ -4,6 +4,7 @@ import { requireWorkspace } from '@/lib/auth';
 import { describeInterval } from '@/lib/plans';
 import { availablePlatforms } from '@/lib/sources';
 import { getUsage } from '@/lib/usage';
+import type { SearchPlan } from '@/lib/pipeline/search-plan';
 
 export const metadata: Metadata = { title: 'Listening' };
 
@@ -33,6 +34,7 @@ export default async function ListeningPage({ params }: { params: Promise<{ work
       }}
       canEdit={role !== 'member'}
       keywords={keywords ?? []}
+      searchPlan={planView(workspace.search_plan)}
       runs={(runs ?? []) as never}
       searchStats={stats ?? []}
       limits={{
@@ -49,4 +51,15 @@ export default async function ListeningPage({ params }: { params: Promise<{ work
       available={availablePlatforms()}
     />
   );
+}
+
+/** The parts of the stored search plan worth showing, if there is one. */
+function planView(value: unknown): { topics: { keyword: string; terms: string[] }[]; competitors: string[]; subreddits: string[] } | null {
+  const plan = value as Partial<SearchPlan> | null;
+  if (!plan || !Array.isArray(plan.topics)) return null;
+  return {
+    topics: plan.topics.filter((t) => t && typeof t.keyword === 'string' && Array.isArray(t.terms)).map((t) => ({ keyword: t.keyword, terms: t.terms.slice(0, 6) })),
+    competitors: Array.isArray(plan.competitors) ? plan.competitors.slice(0, 8) : [],
+    subreddits: Array.isArray(plan.subreddits) ? plan.subreddits.slice(0, 10) : [],
+  };
 }

@@ -17,6 +17,19 @@ test('onboarding creates a workspace and the first scan fills the inbox', async 
   await page.getByRole('tab', { name: /Board/ }).click();
   await expect(page.getByTestId('toggle-low')).toBeVisible();
   await page.getByRole('tab', { name: /List/ }).click();
+  // The first scan explains itself, and the summary can be dismissed for good.
+  const report = page.getByTestId('scan-report');
+  await expect(report).toContainText(/Your first scan read \d+ posts?/);
+  await report.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(report).toBeHidden();
+  await page.reload();
+  await expect(page.getByTestId('signal-list')).toBeVisible();
+  await expect(report).toBeHidden();
+  // Near-misses have their own tab, and every one sits just under the threshold.
+  await page.getByRole('tab', { name: /Maybe/ }).click();
+  await expect(page).toHaveURL(/view=maybe/);
+  const maybes = (await page.locator('[data-signal-id] [title="Intent score (0–100)"]').allInnerTexts()).map((s) => Number(s.replace(/\D/g, '')));
+  for (const n of maybes) expect(n).toBeGreaterThanOrEqual(35), expect(n).toBeLessThan(50);
 });
 
 test('triage with the keyboard, draft a reply and track it through the pipeline', async ({ page, context }) => {

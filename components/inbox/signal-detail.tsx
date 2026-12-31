@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { PlatformIcon } from '@/components/platform-icon';
 import { IntentChip, ScoreRing } from '@/components/score';
 import { HighlightText } from './highlight-text';
+import { DetailChips } from './signal-row';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/components/ui/menu';
@@ -214,8 +215,16 @@ export function SignalDetail({
             <ScoreRing score={s.score} size={64} />
             <div className="min-w-0">
               <p className="text-[13px] font-bold text-ink">Why it scored this way</p>
-              <div className="mt-1.5">{s.intent ? <IntentChip intent={s.intent} /> : <span className="text-[13px] font-semibold">Not scored</span>}</div>
-              <p className="mt-2 text-[14px] leading-relaxed text-ink/85">{s.score_reason ?? 'No reasoning available.'}</p>
+              <div className="mt-1.5">{s.intent ? <IntentChip intent={s.intent} /> : <span className="text-[13px] font-semibold">Not scored yet</span>}</div>
+              <p className="mt-2 text-[14px] leading-relaxed text-ink/85">
+                {s.score_reason ?? (s.score === null ? 'The AI couldn’t score this post yet. It is tried again on the next scan.' : 'No reasoning available.')}
+              </p>
+              <DetailChips details={s.details} className="mt-2.5" />
+              {s.also_in?.length > 0 && (
+                <p className="mt-2.5 text-2xs font-semibold text-muted">
+                  Also posted in {s.also_in.join(', ')}
+                </p>
+              )}
               {s.matched_keywords.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap items-center gap-1">
                   <span className="text-2xs font-semibold text-muted">Matched</span>

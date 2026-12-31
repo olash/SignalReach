@@ -91,14 +91,14 @@ isOneToOne: false
                   ]
                 },"scan_runs": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"errors": NonNullable<Json>,"fetched": number,"filtered": NonNullable<Json>,"finished_at": string | null,"id": string,"inserted": number,"matched": number,"skipped": number,"started_at": string | null,"status": Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
+                    "by_platform": NonNullable<Json>,"created_at": string,"created_by": string | null,"errors": NonNullable<Json>,"fetched": number,"filtered": NonNullable<Json>,"finished_at": string | null,"id": string,"inserted": number,"matched": number,"skipped": number,"started_at": string | null,"status": Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"filtered"?: NonNullable<Json>,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"skipped"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
+                    "by_platform"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"filtered"?: NonNullable<Json>,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"skipped"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger": Database["public"]['Enums']["scan_trigger"],"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"filtered"?: NonNullable<Json>,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"skipped"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger"?: Database["public"]['Enums']["scan_trigger"],"workspace_id"?: string
+                    "by_platform"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"errors"?: NonNullable<Json>,"fetched"?: number,"filtered"?: NonNullable<Json>,"finished_at"?: string | null,"id"?: string,"inserted"?: number,"matched"?: number,"skipped"?: number,"started_at"?: string | null,"status"?: Database["public"]['Enums']["scan_status"],"trigger"?: Database["public"]['Enums']["scan_trigger"],"workspace_id"?: string
                   }
                   Relationships: [
                     {

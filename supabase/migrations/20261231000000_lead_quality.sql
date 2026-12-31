@@ -25,3 +25,6 @@ alter table public.signals
 create index signals_content_key_idx on public.signals (workspace_id, content_key) where content_key is not null;
 -- Posts the AI couldn't score are retried on the next scan.
 create index signals_unscored_idx on public.signals (workspace_id, created_at) where score is null;
+
+-- Each scan's funnel per network (fetched, filtered, scored, inserted), for the inbox summary.
+alter table public.scan_runs add column by_platform jsonb not null default '{}';
