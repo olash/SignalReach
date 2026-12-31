@@ -1,6 +1,8 @@
 import { env } from '@/lib/env';
 import { parseKeyword } from '@/lib/pipeline/matching';
 import { fetchJson, num, str, toIso } from './http';
+import type { Persona } from '@/lib/ai/types';
+import { bareName, hasDomain, isSingleWord, joinWithin, quote } from './queries';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
 /** Shape of a Reddit post (`t3` thing). Both the official API and most resellers return it. */
@@ -51,43 +53,90 @@ export function mapRedditPost(p: RedditPost): SourcePost | null {
 }
 
 // Words buyers put in a post title. Reddit's search matches word forms, so "recommend" also
-// finds "recommendations".
-const TITLE_ASKS = ['need', 'needed', 'looking', 'seeking', 'recommend', 'recommendations', 'hiring', 'hire', 'anyone', 'advice', 'help', 'alternative', 'alternatives', 'suggestions', 'switching', 'frustrated'];
+// finds "recommendations" and "hiring" finds "hire" (which is why "for hire" is excluded).
+const TITLE_ASKS = ['need', 'looking', 'seeking', 'recommend', 'hiring', 'anyone', 'advice', 'help', 'alternative', 'suggestions', 'switching', 'frustrated'];
+// Software questions are worded as choices: "What notetaker do you use?", "Gong vs Chorus?".
+const TITLE_CHOOSES = ['what', 'which', 'best', 'vs', 'worth', 'tool', 'app', 'software'];
 // Title phrases that mark a seller. Searching without them costs nothing and frees result slots.
 const TITLE_SELLS = ['"for hire"', 'offering', '"hire me"'];
+// Communities that fill results with job-board mirrors and co-founder searches.
+const NOISY_SUBREDDITS = ['jobboardsearch', 'cofounderhunt', 'cofoundermatch', 'StartupNinjas'];
 // Spellings that mean the same thing (the keyword filter treats them as equal too).
 const TITLE_VARIANTS: Record<string, string[]> = { website: ['website', 'web'], web: ['web', 'website'], developer: ['developer', 'dev'], dev: ['dev', 'developer'] };
+/** Reddit rejects longer queries. */
+const REDDIT_QUERY_MAX = 500;
 
-/**
- * Builds the Reddit search for a keyword. A plain search matches the words anywhere in long
- * posts and returns the newest 25, which in testing were almost never requests. This one asks
- * for the keyword's subject in the title, a request word in the title ("need", "looking",
- * "recommendations"...), and no seller phrases, so each paid search returns posts that ask for
- * something. Quoted phrases and explicit operators are passed through untouched.
- */
-export function redditSearchQuery(keyword: string, exclude: readonly string[] = []): string {
-  const k = keyword.trim();
-  if (/["()]|\b(AND|OR|NOT)\b/.test(k)) return k;
-  const { subject } = parseKeyword(k);
-  if (subject.length === 0) return k;
-  const subjectPart = subject
-    .map((w) => {
-      const forms = TITLE_VARIANTS[w] ?? [w];
-      return forms.length > 1 ? `(${forms.map((f) => `title:${f}`).join(' OR ')})` : `title:${w}`;
-    })
-    .join(' AND ');
-  let q = `${subjectPart} AND (${TITLE_ASKS.map((w) => `title:${w}`).join(' OR ')}) ${TITLE_SELLS.map((w) => `NOT title:${w}`).join(' ')}`;
+function titleTerm(term: string): string {
+  return isSingleWord(term) && !term.includes('.') ? `title:${term.replace(/[^\p{L}\p{N}_-]/gu, '')}` : `title:${quote(term)}`;
+}
+
+function withExclusions(q: string, exclude: readonly string[]): string {
   for (const ex of exclude.slice(0, 5)) {
     const phrase = ex.replace(/"/g, '').trim();
     if (!phrase) continue;
-    // Reddit rejects very long queries.
-    if (q.length + phrase.length + 7 > 500) break;
+    if (q.length + phrase.length + 7 > REDDIT_QUERY_MAX) break;
     q += ` NOT "${phrase}"`;
   }
   return q;
 }
 
-function redditTimeWindow(since: Date): string {
+/**
+ * Builds the Reddit search for a keyword. A plain search matches the words anywhere in long
+ * posts and returns the newest 25, which in testing were almost never requests. This one asks
+ * for one of the keyword's terms in the title ("ux designer", "logo"), a request word in the
+ * title ("need", "looking", "recommendations"...), and no seller phrases, so each paid search
+ * returns posts that ask for something. Without terms, every subject word of the keyword must
+ * be in the title. Quoted phrases and explicit operators are passed through untouched.
+ */
+export function redditSearchQuery(
+  keyword: string,
+  exclude: readonly string[] = [],
+  terms: readonly string[] = [],
+  opts: { persona?: Persona; competitors?: readonly string[] } = {},
+): string {
+  const k = keyword.trim();
+  if (/["()]|\b(AND|OR|NOT)\b/.test(k)) return k;
+  const saas = opts.persona === 'saas';
+  // Site-wide, a bare name ("Chorus", "Granola") finds pedals and recipes, so only names that
+  // carry a domain are searched here; the community search covers the rest.
+  const names = (opts.competitors ?? []).filter(hasDomain).map((c) => c.toLowerCase());
+  let subjectPart: string;
+  if (terms.length || names.length) {
+    subjectPart = `(${[...names, ...terms].slice(0, 6).map(titleTerm).join(' OR ')})`;
+  } else {
+    const { subject } = parseKeyword(k);
+    if (subject.length === 0) return k;
+    subjectPart = subject
+      .map((w) => {
+        const forms = TITLE_VARIANTS[w] ?? [w];
+        return forms.length > 1 ? `(${forms.map((f) => `title:${f}`).join(' OR ')})` : `title:${w}`;
+      })
+      .join(' AND ');
+  }
+  const asks = saas ? [...TITLE_ASKS, ...TITLE_CHOOSES] : TITLE_ASKS;
+  let q = `${subjectPart} AND (${asks.map((w) => `title:${w}`).join(' OR ')}) ${TITLE_SELLS.map((w) => `NOT title:${w}`).join(' ')}`;
+  for (const sub of NOISY_SUBREDDITS) if (q.length + sub.length + 15 < REDDIT_QUERY_MAX - 60) q += ` NOT subreddit:${sub}`;
+  return withExclusions(q, exclude);
+}
+
+/**
+ * Searches the communities where these buyers ask for things, title and body: "ux designer"
+ * anywhere in a post in r/startups or r/SaaS. Busy communities post too much to read whole.
+ */
+export function redditCommunityQuery(
+  terms: readonly string[],
+  communities: readonly string[],
+  exclude: readonly string[] = [],
+  competitors: readonly string[] = [],
+): string | null {
+  const subjects = [...competitors.map(bareName), ...terms];
+  if (subjects.length === 0 || communities.length === 0) return null;
+  const subs = `(${communities.slice(0, 8).map((c) => `subreddit:${c.replace(/^\/?r\//i, '')}`).join(' OR ')})`;
+  const words = `(${joinWithin(subjects.slice(0, 8).map((t) => (isSingleWord(t) ? t : quote(t))), 220)})`;
+  return withExclusions(`${subs} AND ${words} ${TITLE_SELLS.map((w) => `NOT title:${w}`).join(' ')}`, exclude);
+}
+
+export function redditTimeWindow(since: Date): string {
   const hours = (Date.now() - since.getTime()) / 36e5;
   if (hours <= 1) return 'hour';
   if (hours <= 24) return 'day';
@@ -140,10 +189,10 @@ export const redditOfficialAdapter: SourceAdapter = {
   platform: 'reddit',
   provider: 'reddit-official',
   cost: 1,
-  async search({ query, since, limit, exclude, signal }: SearchParams) {
+  async search({ query, terms, competitors, persona, since, limit, exclude, signal }: SearchParams) {
     const token = await getRedditToken(signal);
     const params = new URLSearchParams({
-      q: redditSearchQuery(query, exclude),
+      q: redditSearchQuery(query, exclude, terms, { persona, competitors }),
       sort: 'new',
       t: redditTimeWindow(since),
       limit: String(Math.min(limit, 100)),
@@ -164,16 +213,27 @@ export const redditScrapeCreatorsAdapter: SourceAdapter = {
   platform: 'reddit',
   provider: 'scrapecreators',
   cost: 1,
-  async search({ query, since, limit, exclude, signal }: SearchParams) {
-    const params = new URLSearchParams({ query: redditSearchQuery(query, exclude), sort: 'new', timeframe: redditTimeWindow(since) });
-    const data = await fetchJson(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
-      provider: 'scrapecreators',
-      headers: { 'x-api-key': env.scrapeCreatorsKey()! },
-      signal,
-    });
-    return extractRedditPosts(data)
-      .map(mapRedditPost)
-      .filter((p): p is SourcePost => p !== null)
-      .slice(0, limit);
+  // A title search across Reddit, and a title-and-body search in the buyers' communities.
+  requests: () => 2,
+  async search({ query, terms = [], communities = [], competitors = [], persona, since, limit, exclude, signal }: SearchParams) {
+    const timeframe = redditTimeWindow(since);
+    const run = async (q: string) => {
+      const params = new URLSearchParams({ query: q, sort: 'new', timeframe });
+      const data = await fetchJson(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
+        provider: 'scrapecreators',
+        headers: { 'x-api-key': env.scrapeCreatorsKey()! },
+        signal,
+      });
+      return extractRedditPosts(data)
+        .map(mapRedditPost)
+        .filter((p): p is SourcePost => p !== null)
+        .slice(0, limit);
+    };
+    const community = redditCommunityQuery(terms.length || competitors.length ? terms : [query], communities, exclude, competitors);
+    const [titled, local] = await Promise.all([
+      run(redditSearchQuery(query, exclude, terms, { persona, competitors })),
+      community ? run(community) : [],
+    ]);
+    return [...titled, ...local];
   },
 };

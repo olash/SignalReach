@@ -1,6 +1,7 @@
 import { env } from '@/lib/env';
 import { fetchJson, num, str, toIso } from './http';
-import type { SearchParams, SourceAdapter, SourcePost } from './types';
+import { bareName, quote, requestPhrases } from './queries';
+import { SourceError, type SearchParams, type SourceAdapter, type SourcePost } from './types';
 
 // LinkedIn has no public post-search API. Two providers are supported:
 //
@@ -56,6 +57,24 @@ function scrapeCreatorsDateWindow(since: Date): 'last-day' | 'last-week' | 'last
   return 'last-month';
 }
 
+/**
+ * LinkedIn search here goes through a web search engine, which returns about 10 posts and
+ * ignores OR, so each search is one exact phrase a buyer would write ("looking for a product
+ * designer"). Searches rotate through the keyword's phrases, so repeated scans cover them all.
+ * A keyword without plan terms is searched as typed.
+ */
+export function linkedInQueries(p: Pick<SearchParams, 'query' | 'terms' | 'competitors' | 'persona' | 'round'>, count = 1): string[] {
+  if (!p.terms?.length && !p.competitors?.length) return [p.query.trim()];
+  // Exact phrases about software find almost nothing on LinkedIn; plain words find discussion.
+  const phrases =
+    p.persona === 'saas'
+      ? [...(p.competitors ?? []).map((c) => `${bareName(c)} alternative`), ...(p.terms ?? []).map((t) => `${t} recommendations`)]
+      : requestPhrases(p).map(quote);
+  if (phrases.length === 0) return [p.query.trim()];
+  const start = (p.round ?? 0) * count;
+  return Array.from({ length: Math.min(count, phrases.length) }, (_, i) => phrases[(start + i) % phrases.length]);
+}
+
 export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
   platform: 'linkedin',
   provider: 'scrapecreators',
@@ -63,16 +82,24 @@ export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
   // Google indexes LinkedIn posts late, so always look back a week. Posts already stored are
   // skipped before scoring, so the overlap costs nothing beyond the search itself.
   minLookbackMs: 7 * 24 * 3600 * 1000,
-  async search({ query, since, limit, signal }: SearchParams) {
-    const params = new URLSearchParams({ query, date_posted: scrapeCreatorsDateWindow(since) });
-    const data = await fetchJson<{ posts?: ScrapeCreatorsLinkedInPost[] }>(
-      `https://api.scrapecreators.com/v1/linkedin/search/posts?${params}`,
-      { provider: 'scrapecreators', headers: { 'x-api-key': env.scrapeCreatorsKey()! }, signal },
+  requests: ({ deep }) => (deep ? 2 : 1),
+  async search(p: SearchParams) {
+    const phrases = linkedInQueries(p, p.deep ? 2 : 1);
+    const results = await Promise.all(
+      phrases.map(async (query) => {
+        const params = new URLSearchParams({ query, date_posted: scrapeCreatorsDateWindow(p.since) });
+        // A search with no results comes back as 404 (and costs nothing).
+        const data = await fetchJson<{ posts?: ScrapeCreatorsLinkedInPost[] }>(
+          `https://api.scrapecreators.com/v1/linkedin/search/posts?${params}`,
+          { provider: 'scrapecreators', headers: { 'x-api-key': env.scrapeCreatorsKey()! }, signal: p.signal },
+        ).catch((err) => {
+          if (err instanceof SourceError && err.status === 404) return { posts: [] };
+          throw err;
+        });
+        return (data.posts ?? []).map(mapScrapeCreatorsLinkedInPost).filter((x): x is SourcePost => x !== null);
+      }),
     );
-    return (data.posts ?? [])
-      .map(mapScrapeCreatorsLinkedInPost)
-      .filter((p): p is SourcePost => p !== null)
-      .slice(0, limit);
+    return results.flat().slice(0, p.limit * phrases.length);
   },
 };
 

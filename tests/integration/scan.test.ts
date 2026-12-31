@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setModelTransport } from '@/lib/ai/gemini';
 import { nextSearchAt, runScan } from '@/lib/pipeline/scan';
 import type { SourceAdapter, SourcePost } from '@/lib/sources';
 import { adminClient, createUser, createWorkspace } from '../helpers/db';
@@ -120,31 +121,41 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     expect(usage!.searches).toBe(0);
   });
 
-  it('keeps late-indexed posts from providers that look back further than the last scan', async () => {
+  it('keeps never-seen posts up to the persona\'s max age, searching deep on the first scan', async () => {
     const u = await createUser();
     const db = adminClient();
     await db.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
-    const ws = await createWorkspace(u.id, { platforms: ['linkedin'] });
+    const ws = await createWorkspace(u.id, { platforms: ['linkedin'], persona: 'freelancer' });
     await db.from('keywords').insert({ workspace_id: ws.id, term: 'crm' });
-    await db.from('workspaces').update({ last_scan_at: new Date(Date.now() - 3600 * 1000).toISOString() }).eq('id', ws.id);
-    const fiveDaysAgo = new Date(Date.now() - 5 * 864e5).toISOString();
-    const seen: Date[] = [];
-    const late = (minLookbackMs?: number): SourceAdapter => ({
+    const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
+    const seen: { since: Date; deep?: boolean }[] = [];
+    const adapter: SourceAdapter = {
       platform: 'linkedin',
       provider: 'stub',
-      minLookbackMs,
-      async search({ since }) {
-        seen.push(since);
-        return [post('linkedin', minLookbackMs ? 'late-kept' : 'late-dropped', 'Can anyone recommend a CRM for a small agency?', { postedAt: fiveDaysAgo })];
+      async search({ since, deep }) {
+        seen.push({ since, deep });
+        return [
+          post('linkedin', 'five-days', 'Can anyone recommend a CRM for a small agency?', { postedAt: daysAgo(5), authorHandle: 'a' }),
+          post('linkedin', 'twelve-days', 'Can anyone recommend a CRM for my studio?', { postedAt: daysAgo(12), authorHandle: 'b' }),
+        ];
       },
-    });
-    // Without a look-back, a 5-day-old post is outside "since the last scan" and is dropped.
-    const plain = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => late() });
-    expect(plain.inserted).toBe(0);
-    await db.from('workspaces').update({ last_scan_at: new Date(Date.now() - 3600 * 1000).toISOString() }).eq('id', ws.id);
-    const wide = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => late(7 * 864e5) });
-    expect(wide.inserted).toBe(1);
-    expect(Date.now() - seen[1].getTime()).toBeGreaterThanOrEqual(7 * 864e5 - 60_000);
+    };
+    const first = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => adapter });
+    // A freelancer's leads go stale after 10 days.
+    expect(first.inserted).toBe(1);
+    expect(first.filtered.old).toBe(1);
+    expect(seen[0].deep).toBe(true);
+    expect(Date.now() - seen[0].since.getTime()).toBeGreaterThanOrEqual(10 * 864e5 - 60_000);
+
+    // Later scans search from the last one, and a post found late is still kept if it is new.
+    adapter.search = async ({ since, deep }) => {
+      seen.push({ since, deep });
+      return [post('linkedin', 'late', 'Need a CRM recommendation for a design agency, any ideas?', { postedAt: daysAgo(4), authorHandle: 'c' })];
+    };
+    const second = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => adapter });
+    expect(seen[1].deep).toBe(false);
+    expect(Date.now() - seen[1].since.getTime()).toBeLessThan(864e5);
+    expect(second.inserted).toBe(1);
   });
 
   it('drops sellers, job ads and non-requests before scoring, and records why', async () => {
@@ -188,7 +199,10 @@ describe('scan pipeline (demo AI, stub sources)', () => {
       async search({ query }) {
         calls.push(`reddit:${query}`);
         // "busy keyword" finds a new request every time; "quiet keyword" never does.
-        return query === 'busy keyword' ? [post('reddit', `busy-${++fresh}`, 'Can anyone recommend a busy keyword service? Budget $500.')] : [];
+        // Each from a different buyer, so the cross-post merge keeps them apart.
+        return query === 'busy keyword'
+          ? [post('reddit', `busy-${++fresh}`, 'Can anyone recommend a busy keyword service? Budget $500.', { authorHandle: `buyer${fresh}` })]
+          : [];
       },
     };
     const hn: SourceAdapter = { platform: 'hackernews', provider: 'stub-free', async search({ query }) { calls.push(`hn:${query}`); return []; } };
@@ -245,9 +259,90 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     await db.from('keywords').insert([{ workspace_id: ws.id, term: 'project management tool' }]);
     const res = await runScan(db, ws.id, { trigger: 'onboarding' });
     expect(res.status).toBe('succeeded');
-    expect(res.inserted).toBeGreaterThanOrEqual(6);
+    // The demo data posts one request on two networks; it is stored once.
+    expect(res.inserted).toBeGreaterThanOrEqual(5);
+    expect(res.filtered.duplicate).toBe(1);
     const { data } = await db.from('signals').select('platform, score').eq('workspace_id', ws.id);
     expect(new Set(data!.map((d) => d.platform))).toEqual(new Set(['reddit', 'hackernews', 'bluesky']));
     expect(data!.every((d) => d.score !== null)).toBe(true);
+  });
+
+  it('stores a cross-posted request once, noting where else it was posted', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['reddit'] });
+    await db.from('keywords').insert({ workspace_id: ws.id, term: 'need a logo designer' });
+    const body = 'We are opening a bakery in March and need a logo designer for the sign, menus and packaging. Budget around $600.';
+    const reddit: SourceAdapter = {
+      platform: 'reddit',
+      provider: 'stub',
+      async search() {
+        return [
+          post('reddit', 'x1', body, { title: 'Need a logo designer for my bakery', community: 'r/smallbusiness' }),
+          post('reddit', 'x2', body, { title: 'Need a logo designer for a new bakery', community: 'r/logodesign' }),
+          post('reddit', 'x3', '', { title: 'Need a logo designer for my bakery', community: 'r/Entrepreneur' }),
+        ];
+      },
+    };
+    const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => reddit });
+    expect(res.inserted).toBe(1);
+    expect(res.filtered.duplicate).toBe(2);
+    const { data } = await db.from('signals').select('community, also_in, content_key').eq('workspace_id', ws.id);
+    expect(data).toEqual([expect.objectContaining({ community: 'r/smallbusiness', also_in: ['r/logodesign', 'r/Entrepreneur'] })]);
+    // Seen again in a later scan, it is still one lead.
+    const again = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => reddit });
+    expect(again.inserted).toBe(0);
+  });
+
+  describe('with the AI on', () => {
+    afterEach(() => {
+      setModelTransport(null);
+      vi.unstubAllEnvs();
+    });
+
+    it('leaves a post unscored when the AI fails twice, and scores it on the next scan', async () => {
+      vi.stubEnv('SIGNALREACH_DEMO_MODE', '0');
+      vi.stubEnv('GEMINI_API_KEY', 'test-key');
+      let failing = true;
+      let scoringCalls = 0;
+      setModelTransport({
+        async json({ prompt, system }) {
+          if (!/score/i.test(system)) return { topics: [], competitors: [], subreddits: [] }; // the search plan
+          scoringCalls++;
+          if (failing) throw new Error('model overloaded');
+          const ids = [...prompt.matchAll(/\bid[":\s]+(p\d+)/g)].map((m) => m[1]);
+          return {
+            results: [...new Set(ids)].map((id) => ({
+              id, score: 80, intent: 'buying', reason: 'Asks for a CRM.', fit: 'good',
+              details: { budget: '$500', deadline: null, location: null },
+            })),
+          };
+        },
+        async text() {
+          return '';
+        },
+      });
+      const u = await createUser();
+      const db = adminClient();
+      const ws = await createWorkspace(u.id, { platforms: ['hackernews'] });
+      await db.from('keywords').insert({ workspace_id: ws.id, term: 'crm' });
+      const hn: SourceAdapter = {
+        platform: 'hackernews',
+        provider: 'stub-free',
+        async search() {
+          return [post('hackernews', 'h1', 'Can anyone recommend a CRM for a small agency? Budget $500.')];
+        },
+      };
+      const first = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => hn });
+      expect(first.inserted).toBe(1);
+      expect(scoringCalls).toBe(2);
+      let { data } = await db.from('signals').select('score').eq('workspace_id', ws.id).single();
+      expect(data!.score).toBeNull();
+
+      failing = false;
+      await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => hn });
+      ({ data } = await db.from('signals').select('score').eq('workspace_id', ws.id).single());
+      expect(data!.score).toBe(80);
+    });
   });
 });

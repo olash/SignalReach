@@ -1,8 +1,12 @@
+import { keywordMatches } from '@/lib/pipeline/matching';
+import { mapWithConcurrency } from '@/lib/utils';
 import { fetchJson, htmlToText, num, str, toIso } from './http';
+import { quote, searchTerms } from './queries';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
 // Algolia's free HN Search API. Docs: https://hn.algolia.com/api
-const BASE = 'https://hn.algolia.com/api/v1/search_by_date';
+const API = 'https://hn.algolia.com/api/v1';
+const BASE = `${API}/search_by_date`;
 
 interface HnHit {
   objectID: string;
@@ -54,20 +58,76 @@ export function isJobSeekerPost(hit: Pick<HnHit, 'story_title' | 'title' | 'comm
   return htmlToText(hit.comment_text).trimStart().toLowerCase().startsWith('seeking work');
 }
 
+/** "SEEKING FREELANCER" replies in the monthly "Freelancer? Seeking freelancer?" thread: clients. */
+export function isSeekingFreelancer(hit: Pick<HnHit, 'comment_text'>): boolean {
+  return /^\W*seeking\s+freelancers?\b/i.test(htmlToText(hit.comment_text));
+}
+
+let freelancerThread: { at: number; hits: HnHit[] } | null = null;
+
+/**
+ * The client posts in this month's (and last month's) "Ask HN: Freelancer? Seeking freelancer?"
+ * thread. Fetched once and kept for 30 minutes: every keyword reads the same thread.
+ */
+async function seekingFreelancerPosts(signal?: AbortSignal): Promise<HnHit[]> {
+  if (freelancerThread && Date.now() - freelancerThread.at < 30 * 60_000) return freelancerThread.hits;
+  const stories = await fetchJson<{ hits?: HnHit[] }>(
+    `${BASE}?${new URLSearchParams({ query: 'Freelancer? Seeking freelancer?', tags: 'story,author_whoishiring', hitsPerPage: '2' })}`,
+    { provider: 'hn-algolia', signal },
+  );
+  const hits: HnHit[] = [];
+  for (const story of stories.hits ?? []) {
+    const data = await fetchJson<{ hits?: HnHit[] }>(
+      `${API}/search?${new URLSearchParams({ tags: `comment,story_${story.objectID}`, hitsPerPage: '1000' })}`,
+      { provider: 'hn-algolia', signal },
+    );
+    hits.push(...(data.hits ?? []).filter(isSeekingFreelancer));
+  }
+  freelancerThread = { at: Date.now(), hits };
+  return hits;
+}
+
+/** Forgets the cached thread (tests). */
+export function resetHackerNewsCache() {
+  freelancerThread = null;
+}
+
+/**
+ * Free, so each keyword runs one short search per term, newest first, plus the client posts in
+ * the monthly freelancer thread that mention one of the terms.
+ */
 export const hackerNewsAdapter: SourceAdapter = {
   platform: 'hackernews',
   provider: 'hn-algolia',
-  async search({ query, since, limit, signal }: SearchParams) {
-    const params = new URLSearchParams({
-      query,
-      tags: '(story,comment)',
-      numericFilters: `created_at_i>${Math.floor(since.getTime() / 1000)}`,
-      hitsPerPage: String(Math.min(limit, 100)),
+  async search(p: SearchParams) {
+    const after = Math.floor(p.since.getTime() / 1000);
+    const terms = searchTerms(p).slice(0, 4);
+    // Unquoted, HN's search matches any of the words and their misspellings ("otter" finds
+    // "other"), so every term and name is searched as an exact phrase.
+    const queries = [...new Set([...terms, ...(p.competitors ?? []).map((c) => c.toLowerCase())])].map(quote);
+    const perQuery = Math.min(p.deep ? 100 : 50, Math.max(p.limit, 25));
+    const found = await mapWithConcurrency(queries, 3, async (query) => {
+      const params = new URLSearchParams({
+        query,
+        tags: '(story,comment)',
+        numericFilters: `created_at_i>${after}`,
+        hitsPerPage: String(perQuery),
+        typoTolerance: 'false',
+        restrictSearchableAttributes: 'title,comment_text,story_text',
+      });
+      const data = await fetchJson<{ hits?: HnHit[] }>(`${BASE}?${params}`, { provider: 'hn-algolia', signal: p.signal });
+      return data.hits ?? [];
     });
-    const data = await fetchJson<{ hits?: HnHit[] }>(`${BASE}?${params}`, { provider: 'hn-algolia', signal });
-    return (data.hits ?? [])
+    const thread = (await seekingFreelancerPosts(p.signal)).filter((h) => {
+      if ((h.created_at_i ?? 0) <= after) return false;
+      const text = htmlToText(h.comment_text);
+      return [p.query, ...terms].some((t) => keywordMatches(text, t));
+    });
+    const seen = new Set<string>();
+    return [...found.flat(), ...thread]
+      .filter((hit) => !seen.has(hit.objectID) && seen.add(hit.objectID))
       .filter((hit) => !isJobSeekerPost(hit))
       .map(mapHnHit)
-      .filter((p): p is SourcePost => p !== null);
+      .filter((x): x is SourcePost => x !== null);
   },
 };

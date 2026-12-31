@@ -23,6 +23,10 @@ export interface OfferProfile {
   idealCustomer?: string | null;
   painPoints?: string[];
   competitors?: string[];
+  /** Where the business works, e.g. "UK and Europe" or "remote, worldwide". */
+  serviceArea?: string | null;
+  /** What the business doesn't do. */
+  notOffered?: string | null;
 }
 
 export interface PostToScore {
@@ -33,11 +37,26 @@ export interface PostToScore {
   community: string | null;
 }
 
+const detail = z
+  .string()
+  .max(80)
+  .transform((s) => s.trim())
+  .catch('');
+
+/** What the AI pulls out of a lead. Empty strings are dropped. */
+export const leadDetailsSchema = z
+  .object({ budget: detail, deadline: detail, location: detail })
+  .partial()
+  .catch({})
+  .transform((d) => Object.fromEntries(Object.entries(d).filter(([, v]) => v && !/^(?:n\/?a|none|unknown|not\s+(?:mentioned|specified|stated))$/i.test(v))) as LeadDetails);
+export type LeadDetails = { budget?: string; deadline?: string; location?: string };
+
 export const scoreResultSchema = z.object({
   id: z.string(),
   score: z.coerce.number().int().min(0).max(100),
   intent: z.enum(INTENTS).catch('other'),
   reason: z.string().max(400).catch(''),
+  details: leadDetailsSchema.optional(),
 });
 export type ScoreResult = z.infer<typeof scoreResultSchema>;
 

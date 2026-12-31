@@ -23,16 +23,21 @@ const INTENT_WORDS = new Set([
 const FILLER = new Set([
   'business', 'businesses', 'company', 'companies', 'small', 'new', 'good', 'best', 'great',
   'professional', 'reliable', 'quality', 'top', 'affordable', 'cheap', 'local', 'someone',
-  'somebody', 'experienced', 'skilled', 'expert', 'freelance', 'online',
+  'somebody', 'experienced', 'skilled', 'expert', 'freelance', 'online', 'how', 'what', 'which',
+  'quickly', 'fast', 'easily', 'easy', 'way', 'ways', 'can', 'who', 'also',
 ]);
 
 /** Spelling variants that mean the same thing, mapped to one stem. */
 const SYNONYMS: Record<string, string> = { web: 'website', dev: 'develop', devs: 'develop' };
 
+/** Domain endings people drop when they name a product: "Otter.ai" is "Otter". */
+const PRODUCT_DOMAIN = /([\p{L}\p{N}])\.(?:ai|io|com|app|co|so|dev|xyz|net|org|me|tv)(?![\p{L}\p{N}])/gu;
+
 export function normalize(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFKD')
+    .replace(PRODUCT_DOMAIN, '$1')
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/[^\p{L}\p{N}'#+.\s-]/gu, ' ')
@@ -155,4 +160,98 @@ export function isCommunityExcluded(community: string | null, excluded: readonly
 
 export function matchedKeywords(text: string, includes: readonly string[]): string[] {
   return includes.filter((k) => keywordMatches(text, k));
+}
+
+/** A user keyword and the short phrases the search plan uses for it. */
+export interface KeywordTerms {
+  keyword: string;
+  terms: readonly string[];
+}
+
+export interface TopicMatch {
+  /** The user's keywords the post matched, directly or through one of their terms. */
+  keywords: string[];
+  /** Competitors the post names. */
+  competitors: string[];
+  /** Subject stems of everything that matched, for checking that the request is about it. */
+  stems: string[];
+}
+
+/** Words that show a product name is meant as the product: "switching from Otter", "Gong pricing". */
+const PRODUCT_CONTEXT = [
+  'alternative', 'alternatives', 'replacement', 'subscription', 'app', 'tool', 'tools', 'software', 'platform',
+  'notetaker', 'meeting', 'meetings', 'recording', 'transcript', 'transcription', 'ai', 'bot', 'zoom', 'crm',
+  'integration', 'saas',
+].map(stem);
+/** Verbs that only show a product when they sit right next to the name. */
+const NEXT_TO_NAME_BEFORE = new Set(
+  ['from', 'using', 'use', 'used', 'tried', 'try', 'cancel', 'cancelled', 'ditch', 'ditched', 'replace', 'replacing', 'of', 'to', 'pay', 'paying', 'love', 'hate', 'vs', 'versus'].map(stem),
+);
+const NEXT_TO_NAME_AFTER = new Set(['vs', 'versus', 'alternative', 'alternatives', 'user', 'users', 'pricing', 'plan'].map(stem));
+
+function nameStems(name: string): string[] {
+  return [...new Set(stemmedTokens(name))];
+}
+
+/**
+ * True when the text names the product: with its domain ("otter.ai"), or with a word about
+ * products or the plan's subject within a few words of the name. "Otter" alone is usually the
+ * animal; "Otter keeps missing names in my meetings" is the product.
+ */
+export function namesProduct(text: string, name: string, context: ReadonlySet<string>): boolean {
+  const raw = text.toLowerCase();
+  const bare = normalize(name);
+  if (bare.length < 2) return false;
+  if (/\.[a-z]{2,4}$/.test(name.trim().toLowerCase()) && raw.includes(name.trim().toLowerCase())) return true;
+  const want = nameStems(name);
+  const tokens = stemmedTokens(text);
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] !== want[0]) continue;
+    if (want.some((w, k) => tokens[i + k] !== w)) continue;
+    const before = tokens.slice(Math.max(0, i - 8), i);
+    const after = tokens.slice(i + want.length, i + want.length + 8);
+    if ([...before, ...after].some((t) => context.has(t) && !want.includes(t))) return true;
+    if (NEXT_TO_NAME_BEFORE.has(before.at(-1) ?? '') && (before.at(-1) !== stem('to') || /^(?:switch|mov|migrat)/.test(before.at(-2) ?? ''))) return true;
+    if (NEXT_TO_NAME_AFTER.has(after[0] ?? '')) return true;
+    // "paying for Otter", "switched to Gong"
+    if (before.at(-1) === stem('for') && /^pa(?:y|id)/.test(before.at(-2) ?? '')) return true;
+  }
+  return false;
+}
+
+/**
+ * Matches a post against the search plan: a keyword counts if the keyword itself or any of its
+ * short terms matches, and a competitor counts when the post names the product (see
+ * namesProduct). A keyword that is only a competitor's name ("alternative to Otter.ai")
+ * matches through that competitor.
+ */
+export function matchTopics(text: string, topics: readonly KeywordTerms[], competitors: readonly string[] = []): TopicMatch {
+  const context = new Set<string>(PRODUCT_CONTEXT);
+  for (const t of topics) for (const term of t.terms) for (const s of parseKeyword(term).subjectStems) context.add(s);
+  const competitorStems = new Set(competitors.flatMap(nameStems));
+  const named = competitors.filter((c) => namesProduct(text, c, context));
+  const namedStems = new Set(named.flatMap(nameStems));
+
+  const keywords: string[] = [];
+  const stems = new Set<string>();
+  for (const t of topics) {
+    let hit = false;
+    for (const phrase of [t.keyword, ...t.terms]) {
+      const subject = parseKeyword(phrase).subjectStems;
+      if (subject.length > 0 && subject.every((x) => competitorStems.has(x))) {
+        // Only a product name: it counts when the post names that product.
+        if (subject.every((x) => namedStems.has(x))) {
+          hit = true;
+          for (const x of subject) stems.add(x);
+        }
+        continue;
+      }
+      if (!keywordMatches(text, phrase)) continue;
+      hit = true;
+      for (const x of subject) stems.add(x);
+    }
+    if (hit) keywords.push(t.keyword);
+  }
+  for (const c of named) for (const x of nameStems(c)) stems.add(x);
+  return { keywords, competitors: named.map((c) => c.replace(/\.(?:ai|io|com|app|co|so|dev|xyz|net|org|me|tv)$/i, '')), stems: [...stems] };
 }

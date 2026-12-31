@@ -1,6 +1,113 @@
 import { env } from '@/lib/env';
 import { fetchJson, num, str, toIso } from './http';
+import { PRODUCT_INTENTS, joinWithin, productSubjects, quote, requestPhrases } from './queries';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
+
+// ─── SocialData (main provider) ─────────────────────────────────────────────
+// Docs: https://docs.socialdata.tools/reference/get-search-results/
+// X's own search, newest first ("Latest"), about 20 posts a page. Billed per post returned.
+
+interface SocialDataUser {
+  screen_name?: string;
+  name?: string;
+  profile_image_url_https?: string;
+}
+
+/** One post in SocialData's /twitter/search response. */
+export interface SocialDataTweet {
+  id_str?: string;
+  full_text?: string;
+  text?: string;
+  tweet_created_at?: string;
+  user?: SocialDataUser;
+  entities?: { urls?: XUrlEntity[]; media?: XUrlEntity[] };
+  retweeted_status?: unknown;
+  favorite_count?: number;
+  reply_count?: number;
+  retweet_count?: number;
+}
+
+export function mapSocialDataTweet(t: SocialDataTweet): SourcePost | null {
+  const id = str(t.id_str);
+  if (!id || t.retweeted_status) return null;
+  let text = str(t.full_text) ?? str(t.text);
+  if (!text) return null;
+  for (const m of t.entities?.media ?? []) if (m.url) text = text.replaceAll(m.url, '');
+  const links = t.entities?.urls ?? [];
+  for (const u of links) if (u.url && u.expanded_url) text = text.replaceAll(u.url, u.expanded_url);
+  text = text.trim();
+  if (!text) return null;
+  const handle = str(t.user?.screen_name);
+  return {
+    platform: 'twitter',
+    externalId: id,
+    url: handle ? `https://x.com/${handle}/status/${id}` : `https://x.com/i/status/${id}`,
+    title: null,
+    content: text,
+    authorHandle: handle,
+    authorName: str(t.user?.name) ?? handle,
+    authorUrl: handle ? `https://x.com/${handle}` : null,
+    authorAvatar: str(t.user?.profile_image_url_https),
+    community: null,
+    postedAt: toIso(t.tweet_created_at),
+    engagement: { likes: num(t.favorite_count), replies: num(t.reply_count), reposts: num(t.retweet_count) },
+    hasLink: links.length > 0,
+  };
+}
+
+/** X rejects queries much longer than this. */
+const X_QUERY_MAX = 500;
+
+/**
+ * One X search for a keyword: the exact phrases buyers open with ("looking for a ux designer",
+ * "need a ux designer", "alternative to Otter"), joined with OR, newest first, without reposts,
+ * replies (almost all are sellers answering someone) or the workspace's exclude phrases.
+ */
+export function xLatestQuery(p: Pick<SearchParams, 'query' | 'terms' | 'competitors' | 'persona' | 'since' | 'exclude'>): string {
+  let tail = ` -filter:retweets -filter:replies lang:en since:${p.since.toISOString().slice(0, 10)}`;
+  for (const ex of (p.exclude ?? []).slice(0, 4)) {
+    const phrase = ex.replace(/"/g, '').trim();
+    if (phrase && tail.length + phrase.length < 120) tail += ` -${quote(phrase)}`;
+  }
+  // Software buyers rarely open with a set phrase ("what do you all use for meeting notes?"), so
+  // their search pairs the product category or a competitor with words about choosing tools.
+  if (p.persona === 'saas') {
+    const intents = `(${PRODUCT_INTENTS.join(' OR ')})`;
+    return `(${joinWithin(productSubjects(p), X_QUERY_MAX - tail.length - intents.length - 4)}) ${intents}${tail}`;
+  }
+  // Competitor phrases are the strongest signal, so they go first; then every term gets its best
+  // openings before any term gets its weaker ones.
+  return `(${joinWithin(requestPhrases(p).map(quote), X_QUERY_MAX - tail.length - 2)})${tail}`;
+}
+
+export const xSocialDataAdapter: SourceAdapter = {
+  platform: 'twitter',
+  provider: 'socialdata',
+  cost: 1,
+  requests: ({ deep }) => (deep ? 3 : 1),
+  async search(p: SearchParams) {
+    const query = xLatestQuery(p);
+    const pages = p.deep ? 3 : 1;
+    const posts: SourcePost[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < pages; page++) {
+      const params = new URLSearchParams({ query, type: 'Latest' });
+      if (cursor) params.set('cursor', cursor);
+      const data = await fetchJson<{ tweets?: SocialDataTweet[]; next_cursor?: string | null }>(
+        `https://api.socialdata.tools/twitter/search?${params}`,
+        { provider: 'socialdata', headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' }, signal: p.signal },
+      );
+      const batch = (data.tweets ?? []).map(mapSocialDataTweet).filter((x): x is SourcePost => x !== null);
+      posts.push(...batch);
+      cursor = data.next_cursor ?? undefined;
+      const oldest = batch.at(-1)?.postedAt;
+      if (!cursor || batch.length === 0 || (oldest && new Date(oldest) < p.since)) break;
+    }
+    return posts;
+  },
+};
+
+// ─── ScrapeCreators (fallback) ──────────────────────────────────────────────
 
 // X (Twitter) through ScrapeCreators. 1 credit per search.
 // Docs: https://docs.scrapecreators.com/v1/twitter/search/posts

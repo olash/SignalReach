@@ -1,5 +1,7 @@
 import { env } from '@/lib/env';
+import { mapWithConcurrency } from '@/lib/utils';
 import { fetchJson, num, str, toIso } from './http';
+import { askPhrases, bareName, hasDomain, isSingleWord, quote, searchTerms } from './queries';
 import { SourceError, type SearchParams, type SourceAdapter, type SourcePost } from './types';
 
 // Bluesky's search endpoint requires an authenticated session (unauthenticated requests to the
@@ -60,22 +62,41 @@ export function mapBskyPost(p: BskyPost): SourcePost | null {
   };
 }
 
+/**
+ * Bluesky's search wants every word of the query and has no OR, so one long keyword finds
+ * nothing. Searches are free, so each keyword runs several short ones, newest first: each term
+ * on its own ("ux designer"), the two most common ways of asking for it ("looking for a ux
+ * designer", "need a ux designer"), and "alternative to <competitor>".
+ */
+export function blueskyQueries(p: Pick<SearchParams, 'query' | 'terms' | 'competitors' | 'persona'>, max = 12): string[] {
+  const terms = searchTerms(p).slice(0, 4);
+  const qs: string[] = [];
+  for (const t of terms) qs.push(isSingleWord(t) ? t : quote(t));
+  for (const c of p.competitors ?? []) {
+    if (hasDomain(c)) qs.push(c.toLowerCase());
+    qs.push(quote(`alternative to ${bareName(c)}`), `${bareName(c)} alternative`);
+  }
+  for (const t of terms) for (const a of askPhrases(t, p.persona).slice(0, 2)) qs.push(quote(a));
+  return [...new Set(qs)].slice(0, max);
+}
+
 export const blueskyAdapter: SourceAdapter = {
   platform: 'bluesky',
   provider: 'bluesky',
-  async search({ query, since, limit, signal }: SearchParams) {
-    const token = await getToken(signal);
-    const params = new URLSearchParams({
-      q: query,
-      sort: 'latest',
-      since: since.toISOString(),
-      limit: String(Math.min(limit, 100)),
+  async search(p: SearchParams) {
+    const token = await getToken(p.signal);
+    const perQuery = p.deep ? 100 : 50;
+    const results = await mapWithConcurrency(blueskyQueries(p), 3, async (q) => {
+      const params = new URLSearchParams({ q, sort: 'latest', since: p.since.toISOString(), limit: String(perQuery), lang: 'en' });
+      const data = await fetchJson<{ posts?: BskyPost[] }>(`${env.blueskyService()}/xrpc/app.bsky.feed.searchPosts?${params}`, {
+        provider: 'bluesky',
+        headers: { authorization: `Bearer ${token}` },
+        signal: p.signal,
+      });
+      return (data.posts ?? []).map(mapBskyPost).filter((x): x is SourcePost => x !== null);
     });
-    const data = await fetchJson<{ posts?: BskyPost[] }>(
-      `${env.blueskyService()}/xrpc/app.bsky.feed.searchPosts?${params}`,
-      { provider: 'bluesky', headers: { authorization: `Bearer ${token}` }, signal },
-    );
-    return (data.posts ?? []).map(mapBskyPost).filter((p): p is SourcePost => p !== null);
+    const seen = new Set<string>();
+    return results.flat().filter((x) => !seen.has(x.externalId) && seen.add(x.externalId));
   },
 };
 

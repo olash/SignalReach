@@ -1,5 +1,6 @@
 import { env } from '@/lib/env';
 import type { Platform } from '@/lib/platforms';
+import type { RawPlan } from '@/lib/pipeline/search-plan';
 import { chunk, mapWithConcurrency } from '@/lib/utils';
 import { geminiJson, geminiText } from './gemini';
 import { heuristicDraft, heuristicKeywords, heuristicOffer, heuristicScore } from './heuristics';
@@ -10,6 +11,9 @@ import {
   OFFER_SYSTEM,
   SCORING_SCHEMA,
   SCORING_SYSTEM,
+  SEARCH_PLAN_SCHEMA,
+  SEARCH_PLAN_SYSTEM,
+  buildSearchPlanPrompt,
   buildDraftPrompt,
   buildDraftSystem,
   buildKeywordPrompt,
@@ -38,53 +42,56 @@ export function aiMode(): 'gemini' | 'heuristic' {
 const BATCH = 15;
 
 /**
- * Score posts for buying intent. Batches posts to keep cost down; any batch the model fails
- * on falls back to heuristic scores so the scan still completes.
+ * Score posts for buying intent. Batches posts to keep cost down. A post the model can't score
+ * after one retry gets no result: the caller stores it unscored and retries it later.
  */
 export async function scorePosts(
   offer: OfferProfile,
   posts: PostToScore[],
-): Promise<{ results: Map<string, ScoreResult>; usedFallback: boolean }> {
+): Promise<{ results: Map<string, ScoreResult>; unscored: number }> {
   const results = new Map<string, ScoreResult>();
-  if (posts.length === 0) return { results, usedFallback: false };
+  if (posts.length === 0) return { results, unscored: 0 };
   // Demo posts are invented around the keyword, so only real posts get the relevance check.
   const relevanceOffer = env.demoMode() ? undefined : offer;
   if (aiMode() === 'heuristic') {
     for (const p of posts) results.set(p.id, heuristicScore(p, relevanceOffer));
-    return { results, usedFallback: false };
+    return { results, unscored: 0 };
   }
-  let usedFallback = false;
+  let unscored = 0;
   await mapWithConcurrency(chunk(posts, BATCH), 3, async (batch) => {
     // Short positional ids keep the prompt small and the mapping unambiguous.
     const aliased = batch.map((p, i) => ({ ...p, id: `p${i + 1}` }));
-    try {
-      const raw = (await geminiJson({
-        system: SCORING_SYSTEM,
-        prompt: buildScoringPrompt(offer, aliased),
-        schema: SCORING_SCHEMA,
-        model: env.geminiScoringModel(),
-        temperature: 0,
-      })) as { results?: unknown[] };
-      const byAlias = new Map<string, ScoreResult>();
-      for (const r of raw.results ?? []) {
-        const parsed = scoreResultSchema.safeParse(r);
-        if (parsed.success) byAlias.set(parsed.data.id, parsed.data);
-      }
-      batch.forEach((p, i) => {
-        const r = byAlias.get(`p${i + 1}`);
-        if (r) results.set(p.id, { ...r, id: p.id });
-        else {
-          usedFallback = true;
-          results.set(p.id, heuristicScore(p, relevanceOffer));
+    let missing = batch.map((_, i) => i);
+    // One retry, for the posts the first answer missed. Anything still missing is stored
+    // unscored and retried on the next scan: a made-up score could hide a real lead.
+    for (let attempt = 0; attempt < 2 && missing.length > 0; attempt++) {
+      try {
+        const subset = missing.map((i) => aliased[i]);
+        const raw = (await geminiJson({
+          system: SCORING_SYSTEM,
+          prompt: buildScoringPrompt(offer, subset),
+          schema: SCORING_SCHEMA,
+          model: env.geminiScoringModel(),
+          temperature: 0,
+        })) as { results?: unknown[] };
+        const byAlias = new Map<string, ScoreResult>();
+        for (const r of raw.results ?? []) {
+          const parsed = scoreResultSchema.safeParse(r);
+          if (parsed.success) byAlias.set(parsed.data.id, parsed.data);
         }
-      });
-    } catch (err) {
-      console.error('[ai] scoring batch failed, using heuristics:', (err as Error).message);
-      usedFallback = true;
-      for (const p of batch) results.set(p.id, heuristicScore(p, relevanceOffer));
+        missing = missing.filter((i) => {
+          const r = byAlias.get(`p${i + 1}`);
+          if (!r) return true;
+          results.set(batch[i].id, { ...r, id: batch[i].id });
+          return false;
+        });
+      } catch (err) {
+        console.error(`[ai] scoring batch failed (attempt ${attempt + 1}):`, (err as Error).message);
+      }
     }
+    unscored += missing.length;
   });
-  return { results, usedFallback };
+  return { results, unscored };
 }
 
 export async function draftReply(input: {
@@ -133,4 +140,23 @@ export async function suggestKeywords(offer: OfferProfile, existing: string[] = 
     temperature: 0.5,
   });
   return keywordSuggestionSchema.parse(raw);
+}
+
+/**
+ * Asks the AI for short search terms, competitor names and communities for a workspace's
+ * keywords. Returns null without AI or when the call fails; the caller then uses the rules plan.
+ */
+export async function suggestSearchPlan(offer: OfferProfile, keywords: readonly string[]): Promise<RawPlan | null> {
+  if (aiMode() === 'heuristic' || keywords.length === 0) return null;
+  try {
+    return (await geminiJson({
+      system: SEARCH_PLAN_SYSTEM,
+      prompt: buildSearchPlanPrompt(offer, keywords),
+      schema: SEARCH_PLAN_SCHEMA,
+      temperature: 0.3,
+    })) as RawPlan;
+  } catch (err) {
+    console.error('[ai] search plan failed, using rules:', (err as Error).message);
+    return null;
+  }
 }

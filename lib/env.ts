@@ -34,6 +34,7 @@ export const env = {
   geminiScoringModel: () => read('GEMINI_SCORING_MODEL') ?? 'gemini-3.1-flash-lite',
 
   scrapeCreatorsKey: () => read('SCRAPECREATORS_API_KEY'),
+  socialDataKey: () => read('SOCIALDATA_API_KEY'),
   redditClientId: () => read('REDDIT_CLIENT_ID'),
   redditClientSecret: () => read('REDDIT_CLIENT_SECRET'),
   redditUserAgent: () => read('REDDIT_USER_AGENT') ?? 'web:signalreach:1.0 (by /u/signalreach)',

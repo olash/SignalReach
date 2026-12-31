@@ -1,14 +1,16 @@
-import { scorePosts, type OfferProfile, type PostToScore } from '@/lib/ai';
+import { aiMode, scorePosts, suggestSearchPlan, type OfferProfile, type Persona, type PostToScore } from '@/lib/ai';
 import { env } from '@/lib/env';
 import { sendWebhookAlert, type AlertSignal } from '@/lib/notify';
 import { effectivePlan, planLimits } from '@/lib/plans';
 import { PLATFORM_META, type Platform } from '@/lib/platforms';
 import { getAdapter as defaultGetAdapter, type SourceAdapter, type SourcePost } from '@/lib/sources';
 import type { AdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@/lib/supabase/database.types';
+import type { Database, Json } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
-import { isCommunityExcluded, isExcluded, matchedKeywords, parseKeyword } from './matching';
+import { contentKeys } from './dedupe';
+import { isCommunityExcluded, isExcluded, matchTopics, normalize } from './matching';
 import { assessPost, type ScanFilterReason } from './quality';
+import { finishPlan, rulesPlan, storedPlan, type PlanInput, type SearchPlan } from './search-plan';
 
 type ScanTrigger = Database['public']['Enums']['scan_trigger'];
 
@@ -19,6 +21,10 @@ export interface ScanOptions {
   getAdapter?: (p: Platform) => SourceAdapter | null;
   now?: Date;
   perQueryLimit?: number;
+  /** Ask the AI for a new search plan when the stored one is stale (default true). */
+  buildPlan?: boolean;
+  /** Called with every fetched post and what happened to it (the lead evaluation uses this). */
+  onPost?: (post: SourcePost, outcome: ScanFilterReason | 'kept') => void;
 }
 
 export interface ScanSummary {
@@ -32,19 +38,42 @@ export interface ScanSummary {
   /** Paid searches a scheduled scan skipped because they kept finding nothing useful. */
   skipped: number;
   errors: { platform: Platform; provider: string; keyword?: string; message: string }[];
+  /** What the scan searched for. */
+  plan: SearchPlan;
+  /** The same counts for each platform. */
+  byPlatform: Partial<Record<Platform, PlatformFunnel>>;
 }
 
-const MAX_LOOKBACK_MS = 7 * 24 * 3600 * 1000;
+export interface PlatformFunnel {
+  fetched: number;
+  filtered: Partial<Record<ScanFilterReason, number>>;
+  /** New posts sent to the AI. */
+  scored: number;
+  inserted: number;
+}
+
+const DAY_MS = 24 * 3600 * 1000;
 const OVERLAP_MS = 2 * 3600 * 1000;
+/**
+ * How old a post can be and still be worth replying to. Software questions stay open for weeks;
+ * a freelance gig is usually filled within days.
+ */
+export const MAX_AGE_DAYS: Record<Persona, number> = { saas: 30, agency: 21, freelancer: 10 };
+/** Unscored posts (the AI was down) older than this aren't retried. */
+const RESCORE_WINDOW_MS = 7 * DAY_MS;
 /** The longest a scheduled scan waits before trying a quiet search again. */
 const MAX_BACKOFF_MS = 6 * 24 * 3600 * 1000;
 /** Scheduled runs drift by a few minutes; a search that is due within this is not skipped. */
 const SKIP_SLACK_MS = 30 * 60 * 1000;
 
-export function scanWindowStart(lastScanAt: string | null, now: Date): Date {
-  const floor = now.getTime() - MAX_LOOKBACK_MS;
-  if (!lastScanAt) return new Date(floor);
-  return new Date(Math.max(floor, new Date(lastScanAt).getTime() - OVERLAP_MS));
+/**
+ * Where a search starts: the persona's maximum age the first time a keyword is searched on a
+ * platform, then the last search (with a little overlap).
+ */
+export function scanWindowStart(lastSearchedAt: string | null, now: Date, maxAgeDays = 7): Date {
+  const floor = now.getTime() - maxAgeDays * DAY_MS;
+  if (!lastSearchedAt) return new Date(floor);
+  return new Date(Math.max(floor, new Date(lastSearchedAt).getTime() - OVERLAP_MS));
 }
 
 /**
@@ -65,6 +94,11 @@ interface Job {
   adapter: SourceAdapter;
   keyword: string;
   since: Date;
+  /** First search of this keyword on this platform: wider and deeper. */
+  deep: boolean;
+  round: number;
+  /** Paid credits this search uses. */
+  cost: number;
   ok: boolean;
   returned: number;
   kept: number;
@@ -109,6 +143,9 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
   let inserted = 0;
   let skipped = 0;
   const filtered: ScanSummary['filtered'] = {};
+  const byPlatform: ScanSummary['byPlatform'] = {};
+  const funnel = (p: Platform) => (byPlatform[p] ??= { fetched: 0, filtered: {}, scored: 0, inserted: 0 });
+  let plan: SearchPlan = rulesPlan({ persona: ws.persona as Persona, keywords: [] }, now);
 
   try {
     const { data: kwRows } = await db.from('keywords').select('term, kind').eq('workspace_id', workspaceId);
@@ -124,6 +161,35 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       for (const r of data ?? []) stats.set(statsKey(r.platform, r.term), r);
     } catch (err) {
       console.error(`search_stats read failed for ${workspaceId}: ${(err as Error).message}`);
+    }
+
+    const persona = ws.persona as Persona;
+    const maxAgeDays = MAX_AGE_DAYS[persona] ?? 21;
+    const oldest = now.getTime() - maxAgeDays * DAY_MS;
+    const offer: OfferProfile = {
+      persona,
+      productName: ws.product_name,
+      offerSummary: ws.offer_summary,
+      idealCustomer: ws.ideal_customer,
+      painPoints: ws.pain_points,
+      competitors: ws.competitors,
+      serviceArea: ws.service_area,
+      notOffered: ws.not_offered,
+    };
+    plan = await loadPlan(offer, includes, ws.search_plan, opts.buildPlan ?? true);
+    const topicOf = new Map(plan.topics.map((t) => [t.keyword, t]));
+    // Which competitors each keyword searches for: the ones it names. Competitors no keyword
+    // names go with the keywords that name some, or with the first keyword.
+    const competitorsOf = new Map<string, string[]>();
+    for (const k of includes) {
+      const nk = normalize(k);
+      competitorsOf.set(k, plan.competitors.filter((c) => nk.includes(normalize(c))));
+    }
+    const unnamed = plan.competitors.filter((c) => ![...competitorsOf.values()].some((list) => list.includes(c)));
+    if (unnamed.length && includes.length) {
+      const named = includes.filter((k) => competitorsOf.get(k)!.length > 0);
+      const hosts = named.length ? named : [includes[0]];
+      unnamed.forEach((c, i) => competitorsOf.get(hosts[i % hosts.length])!.push(c));
     }
 
     const platforms = (ws.platforms as Platform[]).filter((p) => limits.platforms.includes(p));
@@ -142,18 +208,22 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
           skipped++;
           continue;
         }
-        // Each search covers the time since it last ran, so a skipped search catches up later.
-        let since = scanWindowStart(st?.last_searched_at ?? ws.last_scan_at, now);
+        // The first search of a keyword on a platform reaches back as far as a lead stays useful.
+        // After that each search covers the time since it last ran, so a skipped search catches up.
+        // A new plan (new keywords or offer) gets a deep search too.
+        const deep = !st?.last_searched_at || new Date(st.last_searched_at) < new Date(plan.builtAt);
+        let since = scanWindowStart(deep ? null : st!.last_searched_at, now, maxAgeDays);
         // Some providers surface posts late, so they get a wider window.
-        if (adapter.minLookbackMs) since = new Date(Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs));
-        jobs.push({ platform, adapter, keyword, since, ok: false, returned: 0, kept: 0, useful: 0 });
+        if (adapter.minLookbackMs) since = new Date(Math.max(oldest, Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs)));
+        const cost = (adapter.cost ?? 0) * (adapter.requests?.({ deep }) ?? 1);
+        jobs.push({ platform, adapter, keyword, since, deep, round: st?.searches ?? 0, cost, ok: false, returned: 0, kept: 0, useful: 0 });
       }
     }
 
     // Paid searches come out of the account owner's monthly allowance. If it runs short, the
     // searches that have been finding things go first; free sources always run.
-    const paidCost = (list: Job[]) => list.reduce((n, j) => n + (j.adapter.cost ?? 0), 0);
-    const paid = jobs.filter((j) => (j.adapter.cost ?? 0) > 0);
+    const paidCost = (list: Job[]) => list.reduce((n, j) => n + j.cost, 0);
+    const paid = jobs.filter((j) => j.cost > 0);
     const want = paidCost(paid);
     let reserved = 0;
     if (want > 0) {
@@ -168,14 +238,13 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
           let budget = reserved;
           const keep = new Set<Job>();
           for (const j of [...paid].sort((a, b) => streak(a) - streak(b))) {
-            const cost = j.adapter.cost ?? 0;
-            if (cost <= budget) {
+            if (j.cost <= budget) {
               keep.add(j);
-              budget -= cost;
+              budget -= j.cost;
             }
           }
           const dropped = paid.filter((j) => !keep.has(j));
-          jobs = jobs.filter((j) => (j.adapter.cost ?? 0) === 0 || keep.has(j));
+          jobs = jobs.filter((j) => j.cost === 0 || keep.has(j));
           const names = [...new Set(dropped.map((j) => PLATFORM_META[j.platform].label))].join(', ');
           const resumes = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
           errors.push({
@@ -191,15 +260,29 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     const found = new Map<string, { post: SourcePost; jobs: Job[]; inWindow: Job[] }>();
     await mapWithConcurrency(jobs, 4, async (job) => {
       try {
-        const posts = await job.adapter.search({ query: job.keyword, since: job.since, limit: opts.perQueryLimit ?? 25, exclude: excludes });
+        const topic = topicOf.get(job.keyword);
+        const posts = await job.adapter.search({
+          query: job.keyword,
+          terms: topic?.terms,
+          competitors: competitorsOf.get(job.keyword) ?? [],
+          communities: plan!.subreddits,
+          persona,
+          deep: job.deep,
+          round: job.round,
+          since: job.since,
+          limit: opts.perQueryLimit ?? 25,
+          exclude: excludes,
+        });
         job.ok = true;
         job.returned = posts.length;
         fetched += posts.length;
+        funnel(job.platform).fetched += posts.length;
         for (const post of posts) {
           const key = `${post.platform}:${post.externalId}`;
           const entry = found.get(key) ?? { post, jobs: [], inWindow: [] };
           entry.jobs.push(job);
-          if (!post.postedAt || new Date(post.postedAt) >= job.since) entry.inWindow.push(job);
+          // A post we haven't seen is worth reading until it's too old to reply to.
+          if (!post.postedAt || new Date(post.postedAt).getTime() >= oldest) entry.inWindow.push(job);
           found.set(key, entry);
         }
       } catch (err) {
@@ -208,7 +291,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     });
 
     // Searches that failed never reached the provider's meter, so give them back.
-    const failed = paidCost(jobs.filter((j) => !j.ok && (j.adapter.cost ?? 0) > 0));
+    const failed = paidCost(jobs.filter((j) => !j.ok && j.cost > 0));
     if (reserved > 0 && failed > 0) {
       const { error } = await db.rpc('release_searches', { p_user: ws.owner_id, p_count: Math.min(failed, reserved) });
       if (error) console.error(`release_searches failed for ${workspaceId}: ${error.message}`);
@@ -216,38 +299,60 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
 
     // 2–3. Dedupe, then filter: time window, keywords, exclusions, and what kind of post it is.
     // Everything here is free; only what survives reaches the AI.
-    const bump = (reason: ScanFilterReason) => (filtered[reason] = (filtered[reason] ?? 0) + 1);
-    type Candidate = SourcePost & { matched: string[]; jobs: Job[] };
-    const candidates: Candidate[] = [];
+    let current: SourcePost | null = null;
+    const bump = (reason: ScanFilterReason, platform: Platform) => {
+      if (current) opts.onPost?.(current, reason);
+      filtered[reason] = (filtered[reason] ?? 0) + 1;
+      const f = funnel(platform).filtered;
+      f[reason] = (f[reason] ?? 0) + 1;
+    };
+    type Candidate = SourcePost & { matched: string[]; jobs: Job[]; key: string; keys: string[]; alsoIn: string[] };
+    const byKey = new Map<string, Candidate>();
     for (const { post: p, inWindow } of found.values()) {
+      current = p;
       if (inWindow.length === 0) {
-        bump('old');
+        bump('old', p.platform);
         continue;
       }
       const text = `${p.title ?? ''}\n${p.content}`;
-      const hits = text.trim().length < 15 ? [] : matchedKeywords(text, includes);
-      if (hits.length === 0) {
-        bump('no_match');
+      const match = text.trim().length < 15 ? null : matchTopics(text, plan.topics, plan.competitors);
+      if (!match || (match.keywords.length === 0 && match.competitors.length === 0)) {
+        bump('no_match', p.platform);
         continue;
       }
       if (isExcluded(text, excludes) || isCommunityExcluded(p.community, ws.excluded_communities)) {
-        bump('excluded');
+        bump('excluded', p.platform);
         continue;
       }
       const verdict = assessPost(
         { title: p.title, content: p.content, community: p.community, hasLink: p.hasLink },
-        { competitors: ws.competitors, subjectStems: hits.flatMap((k) => parseKeyword(k).subjectStems) },
+        { competitors: match.competitors, subjectStems: match.stems, persona },
       );
       if (!verdict.keep) {
-        bump(verdict.reason);
+        bump(verdict.reason, p.platform);
         continue;
       }
-      for (const j of inWindow) j.kept++;
-      candidates.push({ ...p, matched: hits, jobs: inWindow });
+      // The same text posted in several communities, or again later, is one lead.
+      const keys = contentKeys(p);
+      const twin = keys.map((k) => byKey.get(k)).find(Boolean);
+      if (twin) {
+        for (const k of keys) if (!byKey.has(k)) byKey.set(k, twin);
+        bump('duplicate', p.platform);
+        if (p.community && p.community !== twin.community && !twin.alsoIn.includes(p.community)) twin.alsoIn.push(p.community);
+        for (const j of inWindow) if (!twin.jobs.includes(j)) twin.jobs.push(j);
+        continue;
+      }
+      const candidate: Candidate = { ...p, matched: [...match.keywords, ...match.competitors], jobs: [...inWindow], key: keys[0], keys, alsoIn: [] };
+      for (const k of keys) byKey.set(k, candidate);
+      opts.onPost?.(p, 'kept');
     }
+    current = null;
+    const candidates = [...new Set(byKey.values())];
+    for (const c of candidates) for (const j of c.jobs) j.kept++;
 
-    // 4. Skip posts we already stored (saves AI cost on overlapping windows)
+    // 4. Skip posts we already stored, by id or by text (saves AI cost on overlapping windows)
     const known = new Set<string>();
+    const knownKeys = new Set<string>();
     for (const platform of new Set(candidates.map((c) => c.platform))) {
       const ids = candidates.filter((c) => c.platform === platform).map((c) => c.externalId);
       for (let i = 0; i < ids.length; i += 200) {
@@ -260,26 +365,40 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         for (const r of data ?? []) known.add(`${platform}:${r.external_id}`);
       }
     }
-    const fresh = candidates.filter((c) => !known.has(`${c.platform}:${c.externalId}`));
+    const keys = [...new Set(candidates.flatMap((c) => c.keys))];
+    for (let i = 0; i < keys.length; i += 200) {
+      const { data } = await db.from('signals').select('content_key').eq('workspace_id', workspaceId).in('content_key', keys.slice(i, i + 200));
+      for (const r of data ?? []) if (r.content_key) knownKeys.add(r.content_key);
+    }
+    const fresh = candidates.filter((c) => {
+      if (known.has(`${c.platform}:${c.externalId}`)) return false;
+      if (c.keys.some((k) => knownKeys.has(k))) {
+        bump('duplicate', c.platform);
+        return false;
+      }
+      return true;
+    });
     matched = fresh.length;
+    for (const c of fresh) funnel(c.platform).scored++;
 
-    // 5. AI scoring
-    const offer: OfferProfile = {
-      persona: ws.persona,
-      productName: ws.product_name,
-      offerSummary: ws.offer_summary,
-      idealCustomer: ws.ideal_customer,
-      painPoints: ws.pain_points,
-      competitors: ws.competitors,
-    };
-    const toScore: PostToScore[] = fresh.map((c) => ({
-      id: `${c.platform}:${c.externalId}`,
-      platform: c.platform,
-      title: c.title,
-      content: c.content,
-      community: c.community,
-    }));
+    // 5. AI scoring, with posts an earlier scan couldn't score.
+    const { data: unscored } = await db
+      .from('signals')
+      .select('id, platform, title, content, community')
+      .eq('workspace_id', workspaceId)
+      .is('score', null)
+      .gte('created_at', new Date(now.getTime() - RESCORE_WINDOW_MS).toISOString())
+      .limit(60);
+    const toScore: PostToScore[] = [
+      ...fresh.map((c) => ({ id: `${c.platform}:${c.externalId}`, platform: c.platform, title: c.title, content: c.content, community: c.community })),
+      ...(unscored ?? []).map((r) => ({ id: `retry:${r.id}`, platform: r.platform, title: r.title, content: r.content, community: r.community })),
+    ];
     const { results } = await scorePosts(offer, toScore);
+    for (const r of unscored ?? []) {
+      const s = results.get(`retry:${r.id}`);
+      if (!s) continue;
+      await db.from('signals').update({ score: s.score, intent: s.intent, score_reason: s.reason, details: s.details ?? {} }).eq('id', r.id);
+    }
 
     // A search was useful if it found a new post worth replying to (unscored counts, so an AI
     // outage doesn't make every search look empty).
@@ -307,9 +426,12 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         posted_at: c.postedAt,
         engagement: c.engagement,
         matched_keywords: c.matched,
+        content_key: c.key,
+        also_in: c.alsoIn,
         score: s?.score ?? null,
         intent: s?.intent ?? null,
         score_reason: s?.reason ?? null,
+        details: s?.details ?? {},
       };
     });
     const insertedRows: (AlertSignal & { score: number | null })[] = [];
@@ -322,6 +444,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       insertedRows.push(...((data ?? []) as AlertSignal[]));
     }
     inserted = insertedRows.length;
+    for (const r of insertedRows) funnel(r.platform).inserted++;
 
     await saveSearchStats(jobs, stats, includes);
 
@@ -347,7 +470,19 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
   const status: ScanSummary['status'] =
     sourceErrors.length === 0 ? 'succeeded' : fetched > 0 ? 'partial' : 'failed';
   await finish(status);
-  return { scanRunId: scanRunId!, status, fetched, matched, inserted, filtered, skipped, errors };
+  return { scanRunId: scanRunId!, status, fetched, matched, inserted, filtered, skipped, errors, plan, byPlatform };
+
+  /** The stored plan if it is current; otherwise a new one, saved for next time. */
+  async function loadPlan(offer: OfferProfile, keywords: string[], stored: unknown, useAi: boolean): Promise<SearchPlan> {
+    const input: PlanInput = { ...offer, keywords };
+    const ai = useAi && aiMode() === 'gemini';
+    const current = storedPlan(stored, input, ai);
+    if (current) return current;
+    const next = finishPlan(ai ? await suggestSearchPlan(offer, keywords) : null, input, now);
+    const { error } = await db.from('workspaces').update({ search_plan: next as unknown as Json }).eq('id', workspaceId);
+    if (error) console.error(`search_plan save failed for ${workspaceId}: ${error.message}`);
+    return next;
+  }
 
   async function saveSearchStats(ran: Job[], prior: Map<string, SearchStats>, terms: string[]) {
     try {

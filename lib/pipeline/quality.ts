@@ -33,12 +33,13 @@ export interface QualityInput {
 }
 
 /** Everything a scan can drop a post for: the checks above plus the scan's own. */
-export type ScanFilterReason = FilterReason | 'old' | 'excluded';
+export type ScanFilterReason = FilterReason | 'old' | 'excluded' | 'duplicate';
 
 export const SCAN_FILTER_LABEL: Record<ScanFilterReason, string> = {
   ...FILTER_REASON_LABEL,
-  old: 'older than the scan window',
+  old: 'too old to reply to',
   excluded: 'matched an exclude keyword or community',
+  duplicate: 'the same post again',
 };
 
 export type QualityVerdict = { keep: true } | { keep: false; reason: FilterReason };
@@ -92,6 +93,19 @@ const BUYER_SOFT: RegExp[] = [
   /\bhiring\b/, // job ads are removed separately, so what remains is someone hiring for a project
 ];
 const BUYER = [...BUYER_STRONG, ...BUYER_SOFT];
+
+/** How people shop for software: they compare and choose more than they "need a" product. */
+const PRODUCT_CHOICE: RegExp[] = [
+  /\bwhich\s+(?:\w+\s+){0,4}(?:is|are|would|should|do|does|did|works?|actually)\b/,
+  /\bwhat(?:'s|\s+is|\s+are)\s+(?:the\s+|your\s+)?(?:best|favou?rite|go-to)\b/,
+  /\bbest\s+(?:\w+\s+){0,4}(?:for|to|in\s+20\d\d)\b/,
+  /\b(?:have|has)\s+(?:you|anyone|anybody|y'all)\s+(?:\w+\s+)?(?:implemented|used|tried|switched|rolled\s+out|found)\b/,
+  /\b(?:stuck|torn|deciding|choosing|debating)\s+between\b|\bstruggling\s+to\s+(?:settle|choose|pick|decide|find)\b/,
+  /\b(?:been\s+)?(?:looking\s+into|comparing|evaluating|trialing|trialling|shopping\s+for|in\s+the\s+market\s+for)\b/,
+  /\b(?:thinking|considering)\s+(?:about\s+|of\s+)?(?:switching|moving|cancel+ing|leaving|replacing|dropping|ditching)\b/,
+  /\bany\s+good\b|\bworth\s+(?:it|the\s+(?:money|price|cost))\b|\bwhat\s+(?:\w+\s+){0,3}(?:are\s+you|is\s+everyone)\s+(?:all\s+|guys\s+)?using\b/,
+  /\b\w+\s+(?:vs\.?|versus)\s+\w+[^\n]{0,80}\?/,
+];
 
 /** Asking for something other than a hire or a purchase. */
 const NON_BUYER_ASK = [
@@ -187,6 +201,16 @@ const SELLER_STRONG: RegExp[] = [
   /\bnew\s+in\s+v?\d+(?:\.\d+)+\b|\bv\d+(?:\.\d+)+\s+(?:is\s+)?(?:out|released|live)\b/,
 ];
 /** Providers asking about their own business: what to charge, how to find clients. */
+/** Ad openers phrased as a buyer's question: "Looking for a UI designer? DM me." */
+const SELLER_HOOKS: RegExp[] = [
+  // "Looking for a UI designer? Contact me on Discord", "Need a designer for your next project? DM me"
+  /\b(?:looking\s+for|need|want)\s+(?:an?\s+)?[\w\s/&-]{2,40}\?[^\n]{0,40}?\b(?:contact|dm|message|hit|ping|reach|text|email|call)\s+(?:me|us)\b/,
+  /\b(?:send|drop)\s+(?:me|us)\s+an?\s+(?:dm|message|direct\s+message)\b[^\n]{0,60}\b(?:your|you)\b|\byour\s+(?:next\s+)?(?:project|app|website|product)\b[^\n]{0,60}\b(?:dm|message|contact)\s+me\b/,
+  /\b(?:designer|developer|engineer|freelancer|expert|consultant)s?\s+like\s+me\b/,
+  /\bis\s+anyone\s+looking\s+for\s+an?\s+(?:\w+\s+){0,3}(?:designer|developer|freelancer|editor|writer|marketer|consultant)\b[^\n]{0,80}\b(?:i've|i\s+have|i'm|i\s+am)\b/,
+  /^\W*are\s+you\s+looking\s+for\s+an?\b/m,
+];
+
 const PROVIDER_QUESTION = /\bhow\s+much\s+(?:(?:should|do|would|can)\s+(?:i|we)|(?:i|we)\s+(?:should|could|can))\s+charge\b|\bhow\s+(?:do|can|should|did)\s+(?:i|we|you)\s+(?:get|find|land|attract)\s+(?:my\s+|our\s+|your\s+)?(?:first\s+)?(?:\w+\s+)?(?:clients|customers|gigs)\b/;
 const YOUR_BUSINESS = /\byour\s+(?:business|brand|company|website|site|customers|clients|startup|store|shop|audience|online\s+presence|growth)\b/g;
 const BRAND_PITCH = /\b[A-Z][\w.&-]+(?:\s+[A-Z][\w.&-]+)?\s+(?:creates|builds|provides|offers|delivers|develops|designs|helps|specializes|crafts)\b/;
@@ -228,10 +252,10 @@ export function buyerSignals(focus: string): number {
  * about what the user sells: "need a WordPress developer" counts for "website developer",
  * "I still need to finish my thesis" two sentences away from "website" does not.
  */
-export function anchoredBuyerSignal(focus: string, subjectStems: readonly string[]): boolean {
+export function anchoredBuyerSignal(focus: string, subjectStems: readonly string[], patterns: readonly RegExp[] = BUYER): boolean {
   const text = withoutReaderClauses(focus);
   const want = new Set(subjectStems);
-  for (const re of BUYER) {
+  for (const re of patterns) {
     for (const m of text.matchAll(new RegExp(re.source, `${re.flags.replace('g', '')}g`))) {
       const around = text.slice(Math.max(0, m.index - 80), m.index + m[0].length + 120);
       if (stemmedTokens(around).some((t) => want.has(t))) return true;
@@ -273,6 +297,8 @@ export function sellerScore(p: QualityInput, full: string, focus: string): numbe
 export interface QualityContext {
   /** Competitor names from the workspace. A post that names one can be a lead without asking. */
   competitors?: readonly string[];
+  /** What the business is: a freelance gig is a lead for a freelancer, not for a software product. */
+  persona?: 'freelancer' | 'agency' | 'saas';
   /** Stemmed subject words of the keywords the post matched (see parseKeyword). */
   subjectStems?: readonly string[];
 }
@@ -292,7 +318,9 @@ export function assessPost(p: QualityInput, ctx: QualityContext = {}): QualityVe
   if (/co-?founder/.test(community)) return { keep: false, reason: 'partner_search' };
   if (JOB_SEEKER.some((re) => re.test(focus))) return { keep: false, reason: 'job_seeker' };
   if (PARTNER.some((re) => re.test(focus))) return { keep: false, reason: 'partner_search' };
-  if (PROVIDER_QUESTION.test(focus) || sellerScore(p, full, focus) >= 3) return { keep: false, reason: 'seller' };
+  if (PROVIDER_QUESTION.test(focus) || SELLER_HOOKS.some((re) => re.test(focus)) || sellerScore(p, full, focus) >= 3) {
+    return { keep: false, reason: 'seller' };
+  }
   const jobHits = countMatches(full, JOB_AD) + (/jobboard|jobs|internships?|careers?|hiring$/.test(community) ? 1 : 0);
   // Freelance and project requests borrow job-ad wording ("#hiring", "experience:"), so they need more of it.
   if (jobHits >= (GIG.test(full) ? 4 : 1)) return { keep: false, reason: 'job_ad' };
@@ -306,6 +334,9 @@ export function assessPost(p: QualityInput, ctx: QualityContext = {}): QualityVe
     return name.length > 2 && normalize(focus).includes(name);
   });
   if (competitorNamed || PAIN.test(focus)) return { keep: true };
-  const asks = ctx.subjectStems?.length ? anchoredBuyerSignal(focus, ctx.subjectStems) : buyerHits > 0;
+  const patterns = ctx.persona === 'saas' ? [...BUYER, ...PRODUCT_CHOICE] : BUYER;
+  const asks = ctx.subjectStems?.length
+    ? anchoredBuyerSignal(focus, ctx.subjectStems, patterns)
+    : buyerHits > 0 || (ctx.persona === 'saas' && countMatches(focus, PRODUCT_CHOICE) > 0);
   return asks ? { keep: true } : { keep: false, reason: 'no_request' };
 }

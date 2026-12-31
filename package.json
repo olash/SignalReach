@@ -11,6 +11,7 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test --trace off",
+    "eval:leads": "tsx scripts/eval-leads.ts",
     "db:types": "npx supabase gen types typescript --local > lib/supabase/database.types.ts"
   },
   "dependencies": {

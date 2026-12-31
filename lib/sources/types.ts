@@ -1,3 +1,4 @@
+import type { Persona } from '@/lib/ai/types';
 import type { Platform } from '@/lib/platforms';
 
 /** A post from any platform, normalised to one shape. */
@@ -20,7 +21,19 @@ export interface SourcePost {
 }
 
 export interface SearchParams {
+  /** The user's keyword. */
   query: string;
+  /** The search plan's short terms for this keyword ("ux designer", "logo"). Empty: use the keyword. */
+  terms?: readonly string[];
+  /** Competitor names this keyword is about ("Otter"). */
+  competitors?: readonly string[];
+  /** Communities to search in, where the platform has them (subreddit names). */
+  communities?: readonly string[];
+  persona?: Persona;
+  /** The workspace's first scan: search further back and read more pages. */
+  deep?: boolean;
+  /** How many times this keyword was searched on this platform before. Single-query providers rotate phrases with it. */
+  round?: number;
   since: Date;
   limit: number;
   /** The workspace's exclude phrases. Providers that support it leave them out of the search. */
@@ -37,8 +50,10 @@ export interface SourceAdapter {
    * at least this far back, whatever the time since the last scan.
    */
   minLookbackMs?: number;
-  /** Paid requests (credits) one search uses. Scheduled scans skip searches that keep finding nothing. */
+  /** Paid credits one request uses. Scheduled scans skip searches that keep finding nothing. */
   cost?: number;
+  /** Requests one search makes, when more than one. Paid credits per search = cost × requests. */
+  requests?: (p: Pick<SearchParams, 'deep'>) => number;
   search(params: SearchParams): Promise<SourcePost[]>;
 }
 

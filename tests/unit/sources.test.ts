@@ -6,7 +6,7 @@ import bs from '../fixtures/bluesky-search.json';
 import li from '../fixtures/unipile-linkedin.json';
 import scli from '../fixtures/scrapecreators-linkedin.json';
 import scx from '../fixtures/scrapecreators-x.json';
-import { hackerNewsAdapter, isJobSeekerPost, mapHnHit } from '@/lib/sources/hackernews';
+import { hackerNewsAdapter, isJobSeekerPost, mapHnHit, resetHackerNewsCache } from '@/lib/sources/hackernews';
 import { extractRedditPosts, mapRedditPost, redditScrapeCreatorsAdapter, redditSearchQuery } from '@/lib/sources/reddit';
 import { mapBskyPost } from '@/lib/sources/bluesky';
 import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter, mapLinkedInPost, mapScrapeCreatorsLinkedInPost } from '@/lib/sources/linkedin';
@@ -72,13 +72,19 @@ describe('Hacker News (real recorded response)', () => {
       expect(p!.postedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     }
   });
-  it('builds the Algolia query with a time filter', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(hn));
-    await hackerNewsAdapter.search({ query: 'looking for a CRM', since, limit: 30 });
-    const url = new URL(fetchMock.mock.calls[0][0]);
-    expect(url.hostname).toBe('hn.algolia.com');
-    expect(url.searchParams.get('numericFilters')).toBe(`created_at_i>${since.getTime() / 1000}`);
-    expect(url.searchParams.get('tags')).toBe('(story,comment)');
+  it('searches each term as an exact phrase, newest first, with a time filter', async () => {
+    resetHackerNewsCache();
+    fetchMock.mockImplementation(async () => jsonResponse(hn));
+    await hackerNewsAdapter.search({ query: 'looking for a CRM', terms: ['crm', 'sales pipeline tool'], since, limit: 30 });
+    const urls = fetchMock.mock.calls.map((c) => new URL(c[0]));
+    const searches = urls.filter((u) => u.searchParams.get('tags') === '(story,comment)');
+    expect(searches.map((u) => u.searchParams.get('query'))).toEqual(['"crm"', '"sales pipeline tool"']);
+    for (const u of searches) {
+      expect(u.hostname).toBe('hn.algolia.com');
+      expect(u.pathname).toBe('/api/v1/search_by_date');
+      expect(u.searchParams.get('numericFilters')).toBe(`created_at_i>${since.getTime() / 1000}`);
+      expect(u.searchParams.get('typoTolerance')).toBe('false');
+    }
   });
 });
 
@@ -102,11 +108,18 @@ describe('Reddit', () => {
     expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('query')).toBe(redditSearchQuery('pipedrive alternative'));
   });
   it('asks for the subject and a request word in the title, and no seller phrases', () => {
-    const asks = '(title:need OR title:needed OR title:looking OR title:seeking OR title:recommend OR title:recommendations OR title:hiring OR title:hire OR title:anyone OR title:advice OR title:help OR title:alternative OR title:alternatives OR title:suggestions OR title:switching OR title:frustrated)';
+    const asks = '(title:need OR title:looking OR title:seeking OR title:recommend OR title:hiring OR title:anyone OR title:advice OR title:help OR title:alternative OR title:suggestions OR title:switching OR title:frustrated)';
     const sells = 'NOT title:"for hire" NOT title:offering NOT title:"hire me"';
-    expect(redditSearchQuery('looking for a web developer')).toBe(`(title:web OR title:website) AND (title:developer OR title:dev) AND ${asks} ${sells}`);
-    expect(redditSearchQuery('recommend a CRM')).toBe(`title:crm AND ${asks} ${sells}`);
-    expect(redditSearchQuery('crm', ['my portfolio', 'say "hi"'])).toBe(`title:crm AND ${asks} ${sells} NOT "my portfolio" NOT "say hi"`);
+    // Job-board subreddits are excluded as far as the length limit allows.
+    const core = (q: string) => q.replace(/ NOT subreddit:\S+/g, '');
+    expect(redditSearchQuery('recommend a CRM')).toContain('NOT subreddit:jobboardsearch');
+    expect(core(redditSearchQuery('looking for a web developer'))).toBe(`(title:web OR title:website) AND (title:developer OR title:dev) AND ${asks} ${sells}`);
+    expect(core(redditSearchQuery('recommend a CRM'))).toBe(`title:crm AND ${asks} ${sells}`);
+    expect(core(redditSearchQuery('crm', ['my portfolio', 'say "hi"']))).toBe(`title:crm AND ${asks} ${sells} NOT "my portfolio" NOT "say hi"`);
+    // With a plan, any of its terms in the title counts.
+    expect(core(redditSearchQuery('looking for a web developer', [], ['web developer', 'wordpress']))).toBe(
+      `(title:"web developer" OR title:wordpress) AND ${asks} ${sells}`,
+    );
     expect(redditSearchQuery('"exact phrase please"')).toBe('"exact phrase please"');
     expect(redditSearchQuery('hubspot OR pipedrive')).toBe('hubspot OR pipedrive');
   });

@@ -5,8 +5,8 @@ import { hackerNewsAdapter } from './hackernews';
 import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter } from './linkedin';
 import { createMockAdapter } from './mock';
 import { redditOfficialAdapter, redditScrapeCreatorsAdapter } from './reddit';
-import { xScrapeCreatorsAdapter } from './twitter';
-import type { SourceAdapter } from './types';
+import { xScrapeCreatorsAdapter, xSocialDataAdapter } from './twitter';
+import { SourceError, type SourceAdapter } from './types';
 
 export type { SourceAdapter, SourcePost, SearchParams } from './types';
 
@@ -22,6 +22,7 @@ export function getAdapter(platform: Platform): SourceAdapter | null {
       if (env.scrapeCreatorsKey()) return redditScrapeCreatorsAdapter;
       return null;
     case 'twitter':
+      if (env.socialDataKey()) return env.scrapeCreatorsKey() ? withFallback(xSocialDataAdapter, xScrapeCreatorsAdapter) : xSocialDataAdapter;
       return env.scrapeCreatorsKey() ? xScrapeCreatorsAdapter : null;
     case 'linkedin':
       if (env.unipileDsn() && env.unipileApiKey() && env.unipileAccountId()) return linkedInUnipileAdapter;
@@ -32,6 +33,26 @@ export function getAdapter(platform: Platform): SourceAdapter | null {
     case 'bluesky':
       return isBlueskyConfigured() ? blueskyAdapter : null;
   }
+}
+
+/**
+ * Uses `primary`, and `fallback` when the primary provider is out of credit, refuses the key or
+ * is down. A search the primary rejects as malformed is not retried elsewhere.
+ */
+export function withFallback(primary: SourceAdapter, fallback: SourceAdapter): SourceAdapter {
+  return {
+    ...primary,
+    async search(params) {
+      try {
+        return await primary.search(params);
+      } catch (err) {
+        const status = err instanceof SourceError ? err.status : undefined;
+        if (status !== undefined && status !== 401 && status !== 402 && status !== 403 && status < 500) throw err;
+        console.error(`[sources] ${primary.provider} failed (${(err as Error).message}); using ${fallback.provider}`);
+        return fallback.search(params);
+      }
+    },
+  };
 }
 
 export function availablePlatforms(): Record<Platform, boolean> {

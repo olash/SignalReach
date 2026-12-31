@@ -3,6 +3,18 @@ import { env } from '@/lib/env';
 
 let client: GoogleGenAI | null = null;
 
+export interface ModelTransport {
+  json(opts: { system: string; prompt: string; schema: object; model: string; temperature: number }): Promise<unknown>;
+  text(opts: { system: string; prompt: string; model: string; temperature: number }): Promise<string>;
+}
+
+let transport: ModelTransport | null = null;
+
+/** Sends model calls somewhere else (the lead evaluation script uses this). Null restores the SDK. */
+export function setModelTransport(t: ModelTransport | null) {
+  transport = t;
+}
+
 function getClient(): GoogleGenAI {
   const apiKey = env.geminiApiKey();
   if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
@@ -17,6 +29,9 @@ export async function geminiJson(opts: {
   model?: string;
   temperature?: number;
 }): Promise<unknown> {
+  if (transport) {
+    return transport.json({ ...opts, model: opts.model ?? env.geminiModel(), temperature: opts.temperature ?? 0.2 });
+  }
   const res = await getClient().models.generateContent({
     model: opts.model ?? env.geminiModel(),
     contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
@@ -38,6 +53,9 @@ export async function geminiText(opts: {
   model?: string;
   temperature?: number;
 }): Promise<string> {
+  if (transport) {
+    return (await transport.text({ ...opts, model: opts.model ?? env.geminiModel(), temperature: opts.temperature ?? 0.8 })).trim();
+  }
   const res = await getClient().models.generateContent({
     model: opts.model ?? env.geminiModel(),
     contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
