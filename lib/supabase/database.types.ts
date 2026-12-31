@@ -259,6 +259,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
+            "release_ops_alert":
+{ Args: { "p_key": string }; Returns: undefined },
+            "claim_ops_alert":
+{ Args: { "p_key": string; "p_every": string }; Returns: boolean },
             "claim_due_workspaces":
 { Args: { "p_limit"?: number }; Returns: {
               "alert_min_score": number,

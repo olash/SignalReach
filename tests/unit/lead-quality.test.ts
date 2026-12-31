@@ -355,3 +355,49 @@ describe('SocialData paging', () => {
     expect(xSocialDataAdapter.requests!({ persona: 'saas' })).toBe(3);
   });
 });
+
+describe('SocialData keeps what it paid for', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const at = Date.parse('2026-12-28T00:00:00Z');
+  const tweet = (id: string, hoursAgo: number) => ({
+    id_str: id,
+    full_text: 'Can anyone recommend a good logo designer? Budget $300',
+    tweet_created_at: new Date(at - hoursAgo * 3_600_000).toISOString(),
+    user: { screen_name: 'baker', name: 'Baker' },
+  });
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const params = (meter: { requests: number }) => ({ query: 'logo designer', terms: ['logo designer'], persona: 'agency' as const, since: new Date(at - 30 * 86_400_000), limit: 25, meter });
+
+  it('keeps earlier pages when a later page fails', async () => {
+    vi.stubEnv('SOCIALDATA_API_KEY', 'k');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const wide = u.searchParams.get('query')!.includes('(need OR');
+      if (u.searchParams.get('cursor')) return json({ status: 'error', message: 'Insufficient balance' }, 402);
+      return json({ tweets: [tweet(wide ? 'w0' : 'e0', 1)], next_cursor: '1' });
+    }));
+    const meter = { requests: 0 };
+    const posts = await xSocialDataAdapter.search(params(meter));
+    expect(posts.map((p) => p.externalId).sort()).toEqual(['e0', 'w0']);
+    // Only the pages that were answered count.
+    expect(meter.requests).toBe(2);
+  });
+
+  it('returns one query’s posts when the other fails outright, and fails when both do', async () => {
+    vi.stubEnv('SOCIALDATA_API_KEY', 'k');
+    let both = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const wide = new URL(url).searchParams.get('query')!.includes('(need OR');
+      if (wide || both) return json({ status: 'error', message: 'Insufficient balance' }, 402);
+      return json({ tweets: [tweet('e0', 1)], next_cursor: null });
+    }));
+    const meter = { requests: 0 };
+    expect((await xSocialDataAdapter.search(params(meter))).map((p) => p.externalId)).toEqual(['e0']);
+    expect(meter.requests).toBe(1);
+    both = true;
+    await expect(xSocialDataAdapter.search(params({ requests: 0 }))).rejects.toMatchObject({ status: 402 });
+  });
+});

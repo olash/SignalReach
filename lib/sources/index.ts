@@ -35,24 +35,49 @@ export function getAdapter(platform: Platform): SourceAdapter | null {
   }
 }
 
+/** The provider is down or unreachable (as opposed to refusing us or the query): worth trying elsewhere. */
+export function isOutage(err: unknown): boolean {
+  if (!(err instanceof SourceError)) return true;
+  return err.status === undefined || err.status >= 500;
+}
+
+/** The provider refused the account: out of balance (402) or the key was rejected (401/403). */
+export function isAccountProblem(err: unknown): err is SourceError {
+  return err instanceof SourceError && (err.status === 401 || err.status === 402 || err.status === 403);
+}
+
 /**
- * Uses `primary`, and `fallback` when the primary provider is out of credit, refuses the key or
- * is down. A search the primary rejects as malformed is not retried elsewhere.
+ * Uses `primary`, and `fallback` only while the primary is down (5xx after retries, timeouts,
+ * network errors). When the primary refuses the account (out of balance, bad key) the search
+ * fails instead: the fallback costs credits for weaker results, and the owner is emailed to fix
+ * it (see lib/server/provider-health.ts). A malformed search is never retried elsewhere.
+ *
+ * One adapter is made per platform per scan, so the scan remembers what it learned: after an
+ * outage the rest of its searches go straight to the fallback, and after an account problem
+ * they fail without another request.
  */
 export function withFallback(primary: SourceAdapter, fallback: SourceAdapter): SourceAdapter {
+  let down = false;
+  let refused: SourceError | null = null;
+  const viaFallback: SourceAdapter['search'] = async (params) => {
+    const posts = await fallback.search(params);
+    // A fallback that doesn't count its own requests still made one.
+    if (params.meter && !fallback.metered) params.meter.requests++;
+    return posts;
+  };
   return {
     ...primary,
     async search(params) {
+      if (refused) throw refused;
+      if (down) return viaFallback(params);
       try {
         return await primary.search(params);
       } catch (err) {
-        const status = err instanceof SourceError ? err.status : undefined;
-        if (status !== undefined && status !== 401 && status !== 402 && status !== 403 && status < 500) throw err;
-        console.error(`[sources] ${primary.provider} failed (${(err as Error).message}); using ${fallback.provider}`);
-        const posts = await fallback.search(params);
-        // A fallback that doesn't count its own requests still made one.
-        if (params.meter && !fallback.metered) params.meter.requests++;
-        return posts;
+        if (isAccountProblem(err)) refused = err;
+        if (!isOutage(err)) throw err;
+        down = true;
+        console.error(`[sources] ${primary.provider} is down (${(err as Error).message}); using ${fallback.provider}`);
+        return viaFallback(params);
       }
     },
   };

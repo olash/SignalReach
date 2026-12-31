@@ -2,16 +2,19 @@ import { NextResponse } from 'next/server';
 import { env } from '@/lib/env';
 import { buildDigestEmail, sendEmail, type AlertSignal } from '@/lib/notify';
 import { isAuthorizedCron } from '@/lib/server/cron-auth';
+import { checkProviderBalances } from '@/lib/server/provider-health';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-// Daily email: new signals above each workspace's inbox threshold since the last digest.
+// Daily: warn the operator about low provider balances, then email each workspace the new
+// signals above its inbox threshold since the last digest.
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!env.resendApiKey()) return NextResponse.json({ skipped: 'RESEND_API_KEY not set' });
   const db = createAdminClient();
+  const balances = await checkProviderBalances(db).catch((err) => ({ error: (err as Error).message }));
   const now = new Date();
   const { data: workspaces } = await db.from('workspaces').select('id, name, min_score, last_digest_at').eq('email_digest', true);
   let sent = 0;
@@ -41,7 +44,7 @@ export async function GET(request: Request) {
     }
     await db.from('workspaces').update({ last_digest_at: now.toISOString() }).eq('id', ws.id);
   }
-  return NextResponse.json({ workspaces: workspaces?.length ?? 0, emailsSent: sent });
+  return NextResponse.json({ balances, workspaces: workspaces?.length ?? 0, emailsSent: sent });
 }
 
 export const POST = GET;

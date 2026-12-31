@@ -3,7 +3,8 @@ import { env } from '@/lib/env';
 import { sendWebhookAlert, type AlertSignal } from '@/lib/notify';
 import { effectivePlan, planLimits } from '@/lib/plans';
 import { PLATFORM_META, type Platform } from '@/lib/platforms';
-import { getAdapter as defaultGetAdapter, type SourceAdapter, type SourcePost } from '@/lib/sources';
+import { getAdapter as defaultGetAdapter, isAccountProblem, type SourceAdapter, type SourcePost } from '@/lib/sources';
+import { notifyProviderProblem } from '@/lib/server/provider-health';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
@@ -339,6 +340,8 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
 
     // 1. Fetch
     const found = new Map<string, { post: SourcePost; jobs: Job[]; inWindow: Job[] }>();
+    // Providers that refused the account (out of balance, bad key): the operator is emailed.
+    const refused = new Map<string, number>();
     await mapWithConcurrency(jobs, 4, async (job) => {
       try {
         const topic = topicOf.get(job.keyword);
@@ -370,8 +373,12 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         }
       } catch (err) {
         errors.push({ platform: job.platform, provider: job.adapter.provider, keyword: job.keyword, message: (err as Error).message.slice(0, 300) });
+        if (isAccountProblem(err) && err.status) refused.set(err.provider, err.status);
       }
     });
+    for (const [provider, status] of refused) {
+      await notifyProviderProblem(db, provider, status).catch((err) => console.error('[scan] provider warning failed', (err as Error).message));
+    }
 
     // Give back what wasn't used: searches that failed never reached the provider's meter, and
     // a search that stopped at its first page used less than its reservation.

@@ -42,7 +42,7 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
    |---|---|---|---|
    | Scan trigger | Supabase `pg_cron` (migration `20261216100000_scan_scheduler.sql`) | every 15 minutes | Calls `/api/cron/scan`, which scans due workspaces: Free every 3 days, and Pro and Agency daily once the workspace switches on Settings → Automatic scans (off by default). |
    | `/api/cron/scan` | `vercel.json` | daily, 06:00 UTC | Safety net if the database trigger isn't configured |
-   | `/api/cron/digest` | `vercel.json` | daily, 08:00 UTC | Email digest |
+   | `/api/cron/digest` | `vercel.json` | daily, 08:00 UTC | Balance warnings to the operator, then the users' email digest |
 
    **Who scans on their own** (`automaticScans` and `scanIntervalMinutes` in `lib/plans.ts`; `claim_due_workspaces` applies the same rule): Free workspaces every 3 days, always; Pro and Agency daily, only when an admin turns on Settings → Automatic scans (`workspaces.auto_scan`, off by default). Scan now works on every plan (counted against its monthly scans), and every workspace gets one scan when it's created. Each automatic scan reserves searches from the owner's monthly allowance like any other, so a workspace stops scanning when its allowance runs out.
 
@@ -78,7 +78,7 @@ Each platform turns on once its keys are present. The Listening page shows platf
 |---|---|---|
 | Hacker News | Nothing: the Algolia API is free. | Free |
 | Bluesky | Create a dedicated account, then **Settings → App passwords**. Set `BLUESKY_IDENTIFIER` and `BLUESKY_APP_PASSWORD`. | Free |
-| X / Twitter | Sign up at socialdata.tools, add a balance and set `SOCIALDATA_API_KEY`. Its search returns the newest posts first, about 20 per page. Each keyword runs the exact buyer phrases and, for service businesses, a wide search (its terms with any asking word, minus job ads), each reading pages back to the start of the window, at most 3. Without it, or when it fails (no balance, outage), X falls back to ScrapeCreators, whose search returns about 10 ranked, mostly older posts. | SocialData: about $0.20 per 1,000 posts (~$0.004 a page). ScrapeCreators fallback: 1 credit per search |
+| X / Twitter | Sign up at socialdata.tools, add a balance and set `SOCIALDATA_API_KEY`. Its search returns the newest posts first, about 20 per page. Each keyword runs the exact buyer phrases and, for service businesses, a wide search (its terms with any asking word, minus job ads), each reading pages back to the start of the window, at most 3. Without it, X uses ScrapeCreators, whose search returns about 10 ranked, mostly older posts (about 3 a week old or newer per credit, against about 7 per SocialData page). With both keys, ScrapeCreators steps in only while SocialData is down (5xx, timeouts), and for the rest of that scan. When SocialData is out of balance or refuses the key, X searches are paused instead, cost nothing, and the operator is emailed (section 6). Pages SocialData already returned are kept when a later page fails. | SocialData: about $0.20 per 1,000 posts (~$0.004 a page). ScrapeCreators fallback: 1 credit per search |
 | Reddit | Apply for commercial Data API access (Reddit's Responsible Builder Policy). Until you're approved, use ScrapeCreators (`SCRAPECREATORS_API_KEY`). When both are set, the official API wins. Each keyword runs two searches, newest first: its buyer phrases in post titles site-wide, and inside the communities its search plan picked. A full page (25 posts) still inside the window has more behind it, so the search reads on: up to 3 pages on a first scan, 2 later. Service businesses also read the newest "[Hiring]" posts of gig boards (r/forhire, r/freelance_forhire, r/slavelabour and any trade board the plan picked) once a scan. | ScrapeCreators: 1 credit per page, usually 2 per keyword (~$1.90 per 1k credits) |
 | LinkedIn (beta) | The same `SCRAPECREATORS_API_KEY` turns it on. ScrapeCreators finds public posts through Google's index, so they arrive late: in December 2026 tests the median post was about two weeks old. Each search is one exact buyer phrase, rotated each scan (2 on the first scan); a search with no results costs nothing and doesn't count against the allowance. For direct, newest-first search, connect a LinkedIn account in Unipile and set `UNIPILE_DSN`, `UNIPILE_API_KEY` and `UNIPILE_ACCOUNT_ID` (Unipile wins when both are set). | ScrapeCreators: 1 credit per search. Unipile: ~€49/mo |
 
@@ -104,7 +104,13 @@ Every plan has all five platforms. What limits spend is a monthly allowance of p
 
 ## 6. Email digest and alerts
 
-- **Resend:** verify your sending domain, then set `RESEND_API_KEY` and `EMAIL_FROM`.
+- **Resend:** set `RESEND_API_KEY` and `EMAIL_FROM`.
+  - Without a domain of your own, use `EMAIL_FROM=SignalReach <onboarding@resend.dev>`. Resend then delivers only to the address of the Resend account: enough for the balance warnings below, but not the users' daily digest.
+  - For the digest, verify a domain you own in Resend and send from it (a `*.vercel.app` address can't be verified).
+- **Balance warnings (to you):** sent to `OPS_ALERT_EMAIL`, or `NEXT_PUBLIC_CONTACT_EMAIL` when unset (`lib/server/provider-health.ts`).
+  - Daily at 08:00 UTC, when ScrapeCreators is under 200 credits or SocialData under $2. The first run after email is set up sends a one-off "warnings are set up" email with both balances.
+  - At once, when a scan finds a provider out of balance (402) or refusing its key (401/403). Its searches are paused until it's fixed, and nothing is charged to users' allowances.
+  - Each warning goes out at most once a day (`claim_ops_alert`). To get the set-up email now, press Run on the digest job in Vercel → Settings → Cron Jobs.
 - **Slack or Discord alerts:** each workspace sets its own webhook in Settings → Notifications (Pro and Agency).
 
 ## 7. Smoke test after deploy

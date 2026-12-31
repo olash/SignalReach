@@ -114,16 +114,26 @@ export const xSocialDataAdapter: SourceAdapter = {
   // The exact-phrase query, plus the wide one for service businesses, up to 3 pages each.
   requests: ({ persona }) => (persona === 'saas' ? 1 : 2) * X_MAX_PAGES,
   async search(p: SearchParams) {
+    // Pages already read were paid for, so a later page failing keeps them rather than
+    // failing the search (and sending it to the fallback provider).
     const readPages = async (query: string) => {
       const posts: SourcePost[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < X_MAX_PAGES; page++) {
         const params = new URLSearchParams({ query, type: 'Latest' });
         if (cursor) params.set('cursor', cursor);
-        const data = await fetchJson<{ tweets?: SocialDataTweet[]; next_cursor?: string | null }>(
-          `https://api.socialdata.tools/twitter/search?${params}`,
-          { provider: 'socialdata', headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' }, signal: p.signal },
-        );
+        let data: { tweets?: SocialDataTweet[]; next_cursor?: string | null };
+        try {
+          data = await fetchJson(`https://api.socialdata.tools/twitter/search?${params}`, {
+            provider: 'socialdata',
+            headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' },
+            signal: p.signal,
+          });
+        } catch (err) {
+          if (page === 0) throw err;
+          console.warn(`[sources] socialdata page ${page + 1} failed (${(err as Error).message}); keeping ${posts.length} posts`);
+          break;
+        }
         if (p.meter) p.meter.requests++;
         const batch = (data.tweets ?? []).map(mapSocialDataTweet).filter((x): x is SourcePost => x !== null);
         posts.push(...batch);
@@ -134,8 +144,12 @@ export const xSocialDataAdapter: SourceAdapter = {
       return posts;
     };
     const queries = [xLatestQuery(p), xWideQuery(p)].filter((q): q is string => q !== null);
+    const results = await Promise.allSettled(queries.map(readPages));
+    const read = results.filter((r): r is PromiseFulfilledResult<SourcePost[]> => r.status === 'fulfilled');
+    // Only a search where every query failed outright counts as failed.
+    if (!read.length) throw (results[0] as PromiseRejectedResult).reason;
     const seen = new Set<string>();
-    return (await Promise.all(queries.map(readPages))).flat().filter((post) => !seen.has(post.externalId) && (seen.add(post.externalId), true));
+    return read.flatMap((r) => r.value).filter((post) => !seen.has(post.externalId) && (seen.add(post.externalId), true));
   },
 };
 

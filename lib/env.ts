@@ -53,4 +53,6 @@ export const env = {
 
   resendApiKey: () => read('RESEND_API_KEY'),
   emailFrom: () => read('EMAIL_FROM') ?? 'SignalReach <alerts@signalreach.app>',
+  /** Where warnings about the data providers go (low or empty balance, refused key). */
+  opsAlertEmail: () => read('OPS_ALERT_EMAIL') ?? read('NEXT_PUBLIC_CONTACT_EMAIL'),
 };

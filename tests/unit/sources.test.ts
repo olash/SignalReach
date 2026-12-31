@@ -13,7 +13,8 @@ import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter, mapLinkedInPost,
 import { mapScrapeCreatorsTweet, xScrapeCreatorsAdapter, xSearchQuery } from '@/lib/sources/twitter';
 import { fetchJson, htmlToText, toIso } from '@/lib/sources/http';
 import { mockPostsFor } from '@/lib/sources/mock';
-import { getAdapter } from '@/lib/sources';
+import { getAdapter, withFallback } from '@/lib/sources';
+import { SourceError, type SourceAdapter, type SourcePost } from '@/lib/sources/types';
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -348,5 +349,69 @@ describe('demo data', () => {
     }
     const nextDay = mockPostsFor('reddit', 'invoice software', since, new Date('2026-12-17T12:00:00Z'));
     expect(nextDay[0].externalId).not.toBe(a[0].externalId);
+  });
+});
+
+describe('provider fallback', () => {
+  const params = (meter = { requests: 0 }) => ({ query: 'logo designer', since: new Date('2026-12-30T00:00:00Z'), limit: 25, meter });
+  const post = (id: string): SourcePost => ({
+    platform: 'twitter',
+    externalId: id,
+    url: `https://x.com/i/status/${id}`,
+    title: null,
+    content: 'Need a logo designer',
+    authorHandle: null,
+    authorName: null,
+    authorUrl: null,
+    authorAvatar: null,
+    community: null,
+    postedAt: '2026-12-31T00:00:00Z',
+    engagement: {},
+  });
+  const adapters = (primaryError: () => Error | null) => {
+    const primary = vi.fn(async () => {
+      const err = primaryError();
+      if (err) throw err;
+      return [post('primary')];
+    });
+    const fallback = vi.fn(async () => [post('fallback')]);
+    const adapter = withFallback(
+      { platform: 'twitter', provider: 'socialdata', cost: 1, metered: true, search: primary } as SourceAdapter,
+      { platform: 'twitter', provider: 'scrapecreators', cost: 1, search: fallback } as SourceAdapter,
+    );
+    return { adapter, primary, fallback };
+  };
+
+  it('uses the fallback while the primary is down, and stops asking the primary for the rest of the scan', async () => {
+    for (const err of [new SourceError('socialdata responded 503', 'socialdata', 503), new SourceError('socialdata request failed: timeout', 'socialdata')]) {
+      const { adapter, primary, fallback } = adapters(() => err);
+      const meter = { requests: 0 };
+      expect((await adapter.search(params(meter) as never)).map((p) => p.externalId)).toEqual(['fallback']);
+      expect(meter.requests).toBe(1);
+      await adapter.search(params() as never);
+      expect(primary).toHaveBeenCalledTimes(1);
+      expect(fallback).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('does not spend fallback credits when the primary is out of balance or refuses the key', async () => {
+    for (const status of [401, 402, 403]) {
+      const { adapter, primary, fallback } = adapters(() => new SourceError(`socialdata responded ${status}`, 'socialdata', status));
+      await expect(adapter.search(params() as never)).rejects.toMatchObject({ status });
+      // The rest of the scan fails straight away, without another request.
+      await expect(adapter.search(params() as never)).rejects.toMatchObject({ status });
+      expect(primary).toHaveBeenCalledTimes(1);
+      expect(fallback).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not retry a rejected search elsewhere, and keeps trying the primary', async () => {
+    let fail = true;
+    const { adapter, primary, fallback } = adapters(() => (fail ? new SourceError('socialdata responded 400', 'socialdata', 400) : null));
+    await expect(adapter.search(params() as never)).rejects.toMatchObject({ status: 400 });
+    fail = false;
+    expect((await adapter.search(params() as never)).map((p) => p.externalId)).toEqual(['primary']);
+    expect(primary).toHaveBeenCalledTimes(2);
+    expect(fallback).not.toHaveBeenCalled();
   });
 });

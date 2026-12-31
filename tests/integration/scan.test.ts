@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setModelTransport } from '@/lib/ai/gemini';
 import { nextSearchAt, runScan } from '@/lib/pipeline/scan';
-import type { SourceAdapter, SourcePost } from '@/lib/sources';
+import { withFallback, type SourceAdapter, type SourcePost } from '@/lib/sources';
+import { SourceError } from '@/lib/sources/types';
 import { adminClient, createUser, createWorkspace } from '../helpers/db';
 
 function post(platform: SourcePost['platform'], id: string, content: string, extra: Partial<SourcePost> = {}): SourcePost {
@@ -332,6 +333,50 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => (p === 'reddit' ? reddit : linkedin)) as never });
     const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).single();
     expect(usage!.searches).toBe(2);
+  });
+
+  it('pauses X when SocialData is out of balance: no fallback credits, no allowance used, one email to the operator', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['twitter'] });
+    await db.from('keywords').insert([{ workspace_id: ws.id, term: 'logo designer' }, { workspace_id: ws.id, term: 'brand identity' }]);
+    await db.rpc('release_ops_alert', { p_key: 'problem:socialdata:balance' });
+    vi.stubEnv('RESEND_API_KEY', 're_test');
+    vi.stubEnv('OPS_ALERT_EMAIL', 'ops@example.com');
+    const realFetch = globalThis.fetch;
+    const emails: { subject: string }[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.startsWith('https://api.resend.com/')) {
+        emails.push(JSON.parse(String(init!.body)));
+        return new Response('{"id":"e1"}', { headers: { 'content-type': 'application/json' } });
+      }
+      return realFetch(input, init);
+    });
+    try {
+      let primaryCalls = 0;
+      let fallbackCalls = 0;
+      const socialdata: SourceAdapter = {
+        platform: 'twitter', provider: 'socialdata', cost: 1, metered: true, requests: () => 6,
+        async search() { primaryCalls++; throw new SourceError('socialdata responded 402: Insufficient balance', 'socialdata', 402); },
+      };
+      const scrapecreators: SourceAdapter = { platform: 'twitter', provider: 'scrapecreators', cost: 1, async search() { fallbackCalls++; return []; } };
+      const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: (() => withFallback(socialdata, scrapecreators)) as never });
+      expect(res.errors.filter((e) => e.provider === 'socialdata')).toHaveLength(2);
+      expect(fallbackCalls).toBe(0);
+      expect(primaryCalls).toBeLessThanOrEqual(2);
+      expect(emails.map((e) => e.subject)).toEqual(['SignalReach: SocialData is out of balance — X searches are paused']);
+      const period = `${new Date().toISOString().slice(0, 7)}-01`;
+      const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).maybeSingle();
+      expect(usage?.searches ?? 0).toBe(0);
+      // The next scan the same day doesn't email again.
+      await runScan(db, ws.id, { trigger: 'manual', getAdapter: (() => withFallback(socialdata, scrapecreators)) as never });
+      expect(emails).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await db.rpc('release_ops_alert', { p_key: 'problem:socialdata:balance' });
+    }
   });
 
   describe('with the AI on', () => {

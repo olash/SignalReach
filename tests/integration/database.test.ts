@@ -143,6 +143,48 @@ describe('metering & scheduling', () => {
     expect(hits).toHaveLength(1);
   });
 
+  it('keeps automatic scans on when a Free owner upgrades, and leaves paid-to-paid changes alone', async () => {
+    const admin = adminClient();
+    const hour = 3_600_000;
+    const lastScan = new Date(Date.now() - 2 * hour);
+    const upgrader = await createUser();
+    const ws = await createWorkspace(upgrader.id, { last_scan_at: lastScan.toISOString(), next_scan_at: new Date(lastScan.getTime() + 72 * hour).toISOString() });
+    await admin.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', upgrader.id);
+    const { data: upgraded } = await admin.from('workspaces').select('auto_scan, next_scan_at').eq('id', ws.id).single();
+    expect(upgraded!.auto_scan).toBe(true);
+    // Daily from the last scan, not 3 days.
+    expect(new Date(upgraded!.next_scan_at!).getTime()).toBe(lastScan.getTime() + 24 * hour);
+
+    // Someone already paying creates a workspace (off by default), then changes plan: still off.
+    const payer = await createUser();
+    await admin.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', payer.id);
+    const paidWs = await createWorkspace(payer.id);
+    await admin.from('profiles').update({ plan: 'agency' }).eq('id', payer.id);
+    const { data: paid } = await admin.from('workspaces').select('auto_scan').eq('id', paidWs.id).single();
+    expect(paid!.auto_scan).toBe(false);
+
+    // Lapsing to Free and paying again switches it back on.
+    await admin.from('workspaces').update({ auto_scan: false }).eq('id', ws.id);
+    await admin.from('profiles').update({ plan_status: 'expired' }).eq('id', upgrader.id);
+    await admin.from('profiles').update({ plan_status: 'active' }).eq('id', upgrader.id);
+    const { data: again } = await admin.from('workspaces').select('auto_scan').eq('id', ws.id).single();
+    expect(again!.auto_scan).toBe(true);
+  });
+
+  it('sends each operator alert at most once per period', async () => {
+    const admin = adminClient();
+    const key = `test:${Date.now()}`;
+    expect((await admin.rpc('claim_ops_alert', { p_key: key, p_every: '24 hours' })).data).toBe(true);
+    expect((await admin.rpc('claim_ops_alert', { p_key: key, p_every: '24 hours' })).data).toBe(false);
+    expect((await admin.rpc('claim_ops_alert', { p_key: key, p_every: '0 seconds' })).data).toBe(true);
+    await admin.rpc('release_ops_alert', { p_key: key });
+    expect((await admin.rpc('claim_ops_alert', { p_key: key, p_every: '24 hours' })).data).toBe(true);
+    // Not callable by signed-in users.
+    const u = await createUser();
+    expect((await u.client.rpc('claim_ops_alert', { p_key: key, p_every: '0 seconds' })).error).not.toBeNull();
+    await admin.rpc('release_ops_alert', { p_key: key });
+  });
+
   it('claim_due_workspaces always schedules Free, and paid plans only when their setting is on', async () => {
     const admin = adminClient();
     const due = { next_scan_at: new Date(Date.now() - 60_000).toISOString() };
