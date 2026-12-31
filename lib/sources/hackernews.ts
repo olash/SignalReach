@@ -47,13 +47,15 @@ export function mapHnHit(hit: HnHit): SourcePost | null {
 }
 
 /**
- * People selling, not buying: replies in the monthly "Who wants to be hired?" threads, and
- * "SEEKING WORK" replies in "Freelancer? Seeking freelancer?". The "SEEKING FREELANCER"
- * replies in that same thread are kept, since those are clients.
+ * People selling, not buying: replies in the monthly "Who wants to be hired?" threads,
+ * "SEEKING WORK" replies in "Freelancer? Seeking freelancer?", and "Show HN" / "Launch HN"
+ * posts, where founders present what they built. The "SEEKING FREELANCER" replies in the
+ * freelancer thread are kept, since those are clients, and so are comments under launches.
  */
 export function isJobSeekerPost(hit: Pick<HnHit, 'story_title' | 'title' | 'comment_text'>): boolean {
   const story = (hit.story_title ?? hit.title ?? '').toLowerCase();
   if (story.includes('who wants to be hired')) return true;
+  if (!hit.comment_text && /^(show|launch) hn\b/.test(story)) return true;
   if (!story.includes('seeking freelancer')) return false;
   return htmlToText(hit.comment_text).trimStart().toLowerCase().startsWith('seeking work');
 }

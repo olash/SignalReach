@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { matchTopics, normalize } from '@/lib/pipeline/matching';
+import { isCompetitorAccount, matchTopics, normalize } from '@/lib/pipeline/matching';
 import { contentKey, contentKeys } from '@/lib/pipeline/dedupe';
 import { assessPost } from '@/lib/pipeline/quality';
 import { finishPlan, planKey, rulesPlan, spokenName, storedPlan } from '@/lib/pipeline/search-plan';
 import { bareName, hasDomain, productSubjects, requestPhrases, withArticle } from '@/lib/sources/queries';
 import { mapSocialDataTweet, xLatestQuery } from '@/lib/sources/twitter';
-import { linkedInQueries } from '@/lib/sources/linkedin';
+import { linkedInQueries, scrapeCreatorsDateWindow } from '@/lib/sources/linkedin';
 import { blueskyQueries } from '@/lib/sources/bluesky';
 import { redditCommunityQuery, redditSearchQuery } from '@/lib/sources/reddit';
 
@@ -37,6 +37,42 @@ describe('matching', () => {
     // A keyword that is only a competitor's name matches through that name.
     expect(matchTopics('Just dropping my little sea otter drawing here!', topics, names).keywords).toEqual([]);
     expect(matchTopics('Otter keeps missing names in my meetings', topics, names).keywords).toEqual(['alternative to Otter.ai']);
+  });
+});
+
+describe('search terms shared by keywords', () => {
+  it('searches each term once, under the first keyword that has it', async () => {
+    const { uniqueSearchTerms } = await import('@/lib/pipeline/scan');
+    const topics = new Map([
+      ['looking for a product designer', { terms: ['product designer', 'ux designer'] }],
+      ['recommend a freelance ux designer', { terms: ['freelance ux designer', 'Product Designer', 'ux designer'] }],
+      ['hire remote product designer', { terms: ['product designer', 'UX designer'] }],
+    ]);
+    const out = uniqueSearchTerms([...topics.keys()], topics);
+    expect(out.get('looking for a product designer')).toEqual(['product designer', 'ux designer']);
+    expect(out.get('recommend a freelance ux designer')).toEqual(['freelance ux designer']);
+    expect(out.get('hire remote product designer')).toEqual([]);
+  });
+});
+
+describe('Hacker News launches', () => {
+  it('drops "Show HN" and "Launch HN" posts but keeps comments under them', async () => {
+    const { isJobSeekerPost } = await import('@/lib/sources/hackernews');
+    expect(isJobSeekerPost({ title: 'Show HN: Chorus Review, multimodal code review' })).toBe(true);
+    expect(isJobSeekerPost({ title: 'Launch HN: Acme (YC W27) - meeting notes for sales' })).toBe(true);
+    expect(isJobSeekerPost({ story_title: 'Show HN: Chorus Review', comment_text: 'Which notetaker do you use with this?' })).toBe(false);
+    expect(isJobSeekerPost({ title: 'Ask HN: Which AI notetaker do you use?' })).toBe(false);
+  });
+});
+
+describe('competitor accounts', () => {
+  it('recognises a competitor posting about itself, not a person who shares part of the name', () => {
+    const names = ['Fireflies.ai', 'Gong', 'Avoma'];
+    expect(isCompetitorAccount('FirefliesAI', 'Fireflies.ai', names)).toBe(true);
+    expect(isCompetitorAccount('gong_io', null, names)).toBe(true);
+    expect(isCompetitorAccount('acme-123', 'Avoma', names)).toBe(true);
+    expect(isCompetitorAccount('PaulBGong', 'Paul Gong', names)).toBe(false);
+    expect(isCompetitorAccount(null, null, names)).toBe(false);
   });
 });
 
@@ -126,6 +162,14 @@ describe('query builders', () => {
       'Otter alternative',
       'ai notetaker recommendations',
     ]);
+  });
+
+  it('asks LinkedIn for the past week on later scans and the past month on the first', () => {
+    const t = Date.parse('2026-12-31T12:00:00Z');
+    // A later scan looks back exactly a week, and the request is built a moment after that.
+    expect(scrapeCreatorsDateWindow(new Date(t - 7 * 864e5), t + 50)).toBe('last-week');
+    expect(scrapeCreatorsDateWindow(new Date(t - 10 * 864e5), t)).toBe('last-month');
+    expect(scrapeCreatorsDateWindow(new Date(t - 12 * 36e5), t)).toBe('last-day');
   });
 
   it('runs many short Bluesky searches', () => {

@@ -136,16 +136,16 @@ describe('scan pipeline (demo AI, stub sources)', () => {
         seen.push({ since, deep });
         return [
           post('linkedin', 'five-days', 'Can anyone recommend a CRM for a small agency?', { postedAt: daysAgo(5), authorHandle: 'a' }),
-          post('linkedin', 'twelve-days', 'Can anyone recommend a CRM for my studio?', { postedAt: daysAgo(12), authorHandle: 'b' }),
+          post('linkedin', 'sixteen-days', 'Can anyone recommend a CRM for my studio?', { postedAt: daysAgo(16), authorHandle: 'b' }),
         ];
       },
     };
     const first = await runScan(db, ws.id, { trigger: 'manual', getAdapter: () => adapter });
-    // A freelancer's leads go stale after 10 days.
+    // A freelancer's leads go stale after 14 days.
     expect(first.inserted).toBe(1);
     expect(first.filtered.old).toBe(1);
     expect(seen[0].deep).toBe(true);
-    expect(Date.now() - seen[0].since.getTime()).toBeGreaterThanOrEqual(10 * 864e5 - 60_000);
+    expect(Date.now() - seen[0].since.getTime()).toBeGreaterThanOrEqual(14 * 864e5 - 60_000);
 
     // Later scans search from the last one, and a post found late is still kept if it is new.
     adapter.search = async ({ since, deep }) => {

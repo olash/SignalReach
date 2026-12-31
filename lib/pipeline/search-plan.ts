@@ -55,15 +55,19 @@ const MAX_SUBREDDITS = 8;
 
 /** Where buyers of each kind of business ask for things, when nothing better is known. */
 const DEFAULT_SUBREDDITS: Record<Persona, string[]> = {
-  freelancer: ['forhire', 'startups', 'SaaS', 'Entrepreneur', 'smallbusiness', 'slavelabour'],
+  freelancer: ['forhire', 'freelance_forhire', 'startups', 'SaaS', 'Entrepreneur', 'smallbusiness', 'slavelabour'],
   agency: ['smallbusiness', 'startups', 'Entrepreneur', 'forhire', 'ecommerce', 'SaaS'],
   saas: ['sales', 'SaaS', 'startups', 'smallbusiness', 'Entrepreneur', 'productivity'],
 };
 
-/** Communities where almost every post sells, job-hunts or mirrors job boards. Never searched. */
+/**
+ * Communities where almost every post sells, job-hunts or mirrors job boards. Never searched.
+ * Gig boards with "[Hiring]" posts (forhire, freelance_forhire, DesignJobs) are allowed: the
+ * Reddit search drops "[For Hire]" titles.
+ */
 export const SELLER_SUBREDDITS = [
   'jobboardsearch', 'hireaprogrammer', 'cofounderhunt', 'cofoundermatch', 'cofounder', 'StartupNinjas',
-  'freelance_forhire', 'DesignJobs', 'HungryArtists', 'artcommissions', 'commissions', 'remotejs',
+  'HungryArtists', 'artcommissions', 'commissions', 'remotejs',
 ];
 
 export function planKey(input: PlanInput): string {

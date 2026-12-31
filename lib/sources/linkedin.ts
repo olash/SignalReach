@@ -50,8 +50,12 @@ export function mapScrapeCreatorsLinkedInPost(p: ScrapeCreatorsLinkedInPost): So
   };
 }
 
-function scrapeCreatorsDateWindow(since: Date): 'last-day' | 'last-week' | 'last-month' {
-  const hours = (Date.now() - since.getTime()) / 36e5;
+/**
+ * The search's date filter for a window starting at `since`. An hour of slack keeps a window
+ * set to exactly a week (later scans) from tipping over into "last month" by a few milliseconds.
+ */
+export function scrapeCreatorsDateWindow(since: Date, now = Date.now()): 'last-day' | 'last-week' | 'last-month' {
+  const hours = (now - since.getTime()) / 36e5 - 1;
   if (hours <= 24) return 'last-day';
   if (hours <= 24 * 7) return 'last-week';
   return 'last-month';

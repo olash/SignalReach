@@ -255,3 +255,18 @@ export function matchTopics(text: string, topics: readonly KeywordTerms[], compe
   for (const c of named) for (const x of nameStems(c)) stems.add(x);
   return { keywords, competitors: named.map((c) => c.replace(/\.(?:ai|io|com|app|co|so|dev|xyz|net|org|me|tv)$/i, '')), stems: [...stems] };
 }
+
+/**
+ * True when the author is one of the competitors themselves ("FirefliesAI", "gong_io", a
+ * company page named "Avoma"): their posts announce features, they don't ask for anything.
+ * The handle must start with the name, so a person called "PaulBGong" is not Gong.
+ */
+export function isCompetitorAccount(handle: string | null, name: string | null, competitors: readonly string[]): boolean {
+  const h = (handle ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const n = normalize(name ?? '');
+  return competitors.some((c) => {
+    const bare = normalize(c).replace(/[^a-z0-9]/g, '');
+    if (bare.length < 4) return false;
+    return h.startsWith(bare) || n === normalize(c);
+  });
+}

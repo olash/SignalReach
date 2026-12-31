@@ -8,7 +8,7 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
 import { contentKeys } from './dedupe';
-import { isCommunityExcluded, isExcluded, matchTopics, normalize } from './matching';
+import { isCommunityExcluded, isCompetitorAccount, isExcluded, matchTopics, normalize } from './matching';
 import { assessPost, type ScanFilterReason } from './quality';
 import { finishPlan, rulesPlan, storedPlan, type PlanInput, type SearchPlan } from './search-plan';
 
@@ -58,7 +58,7 @@ const OVERLAP_MS = 2 * 3600 * 1000;
  * How old a post can be and still be worth replying to. Software questions stay open for weeks;
  * a freelance gig is usually filled within days.
  */
-export const MAX_AGE_DAYS: Record<Persona, number> = { saas: 30, agency: 21, freelancer: 10 };
+export const MAX_AGE_DAYS: Record<Persona, number> = { saas: 30, agency: 21, freelancer: 14 };
 /** Unscored posts (the AI was down) older than this aren't retried. */
 const RESCORE_WINDOW_MS = 7 * DAY_MS;
 /** The longest a scheduled scan waits before trying a quiet search again. */
@@ -70,6 +70,26 @@ const SKIP_SLACK_MS = 30 * 60 * 1000;
  * Where a search starts: the persona's maximum age the first time a keyword is searched on a
  * platform, then the last search (with a little overlap).
  */
+/**
+ * For each keyword in order, the plan terms that no earlier keyword already has (compared
+ * without case or punctuation). A keyword whose plan has no terms maps to an empty list.
+ */
+export function uniqueSearchTerms(keywords: readonly string[], topicOf: ReadonlyMap<string, { terms: readonly string[] }>): Map<string, string[]> {
+  const taken = new Set<string>();
+  const out = new Map<string, string[]>();
+  for (const k of keywords) {
+    const mine: string[] = [];
+    for (const t of topicOf.get(k)?.terms ?? []) {
+      const key = normalize(t);
+      if (!key || taken.has(key)) continue;
+      taken.add(key);
+      mine.push(t);
+    }
+    out.set(k, mine);
+  }
+  return out;
+}
+
 export function scanWindowStart(lastSearchedAt: string | null, now: Date, maxAgeDays = 7): Date {
   const floor = now.getTime() - maxAgeDays * DAY_MS;
   if (!lastSearchedAt) return new Date(floor);
@@ -192,6 +212,13 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       unnamed.forEach((c, i) => competitorsOf.get(hosts[i % hosts.length])!.push(c));
     }
 
+    // Keywords often share terms ("product designer" under four of them). Each keyword searches
+    // only the terms no earlier keyword searches, so the same query isn't paid for twice; a
+    // keyword left with nothing new to search (no terms, no competitors) is skipped. Matching
+    // still uses every keyword's full terms.
+    const searchTermsOf = uniqueSearchTerms(includes, topicOf);
+    const searched = includes.filter((k) => !topicOf.get(k)?.terms.length || searchTermsOf.get(k)!.length > 0 || competitorsOf.get(k)!.length > 0);
+
     const platforms = (ws.platforms as Platform[]).filter((p) => limits.platforms.includes(p));
     let jobs: Job[] = [];
     for (const platform of platforms) {
@@ -200,7 +227,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         errors.push({ platform, provider: 'none', message: 'No data provider is configured for this platform' });
         continue;
       }
-      for (const keyword of includes) {
+      for (const keyword of searched) {
         const st = stats.get(statsKey(platform, keyword));
         // Credits are only saved where searches cost something; free sources always run.
         const waiting = st?.next_search_at && new Date(st.next_search_at).getTime() - now.getTime() > SKIP_SLACK_MS;
@@ -263,7 +290,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         const topic = topicOf.get(job.keyword);
         const posts = await job.adapter.search({
           query: job.keyword,
-          terms: topic?.terms,
+          terms: topic?.terms.length ? searchTermsOf.get(job.keyword) : topic?.terms,
           competitors: competitorsOf.get(job.keyword) ?? [],
           communities: plan!.subreddits,
           persona,
@@ -322,6 +349,10 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       }
       if (isExcluded(text, excludes) || isCommunityExcluded(p.community, ws.excluded_communities)) {
         bump('excluded', p.platform);
+        continue;
+      }
+      if (isCompetitorAccount(p.authorHandle, p.authorName, plan.competitors)) {
+        bump('seller', p.platform);
         continue;
       }
       const verdict = assessPost(

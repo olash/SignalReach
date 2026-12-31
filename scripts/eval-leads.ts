@@ -16,7 +16,9 @@
  * OpenAI-compatible endpoint (EVAL_GEMINI=openai) when the key is sent as a bearer token.
  *
  * Other options: EVAL_LABEL names the results file, EVAL_ONLY runs the profiles whose name
- * contains it, EVAL_NOW pins the clock (a replay finds its recording on the same day).
+ * contains it, EVAL_NOW pins the clock (a replay finds its recording on the same day), and
+ * EVAL_LATER=1 runs the first scan as of a day ago (posts from the last day hidden) and then a
+ * second scan now, to measure what a daily scan brings. EVAL_PLATFORMS limits the platforms.
  */
 import { config } from 'dotenv';
 import { createHash, randomUUID } from 'node:crypto';
@@ -95,6 +97,29 @@ async function main() {
   const { setModelTransport } = await import('../lib/ai/gemini');
   const { runScan } = await import('../lib/pipeline/scan');
   const { PLATFORMS } = await import('../lib/platforms');
+  // EVAL_LATER: the first scan runs as of a day ago, so posts newer than its clock are hidden
+  // from it, as they didn't exist yet. Every adapter is wrapped once; `hideAfter` switches it.
+  let hideAfter: number | null = null;
+  {
+    const sources = await Promise.all([
+      import('../lib/sources/reddit'),
+      import('../lib/sources/twitter'),
+      import('../lib/sources/linkedin'),
+      import('../lib/sources/hackernews'),
+      import('../lib/sources/bluesky'),
+    ]);
+    for (const mod of sources) {
+      for (const a of Object.values(mod)) {
+        if (!a || typeof a !== 'object' || typeof (a as { search?: unknown }).search !== 'function') continue;
+        const adapter = a as { search: (p: unknown) => Promise<{ postedAt: string | null }[]> };
+        const search = adapter.search.bind(adapter);
+        adapter.search = async (p) => {
+          const posts = await search(p);
+          return hideAfter === null ? posts : posts.filter((x) => !x.postedAt || new Date(x.postedAt).getTime() <= hideAfter!);
+        };
+      }
+    }
+  }
   type DB = import('../lib/supabase/database.types').Database;
 
   if (process.env.EVAL_GEMINI === 'openai') {
@@ -154,73 +179,92 @@ async function main() {
         competitors: prof.competitors,
         service_area: prof.service_area ?? null,
         not_offered: prof.not_offered ?? null,
-        platforms: [...PLATFORMS],
+        // EVAL_PLATFORMS=hackernews,bluesky limits the run to some platforms (e.g. the free ones).
+        platforms: process.env.EVAL_PLATFORMS ? (process.env.EVAL_PLATFORMS.split(',') as typeof PLATFORMS[number][]) : [...PLATFORMS],
       })
       .select('*')
       .single();
     if (wsErr || !ws) throw wsErr ?? new Error('workspace insert failed');
     await db.from('keywords').insert(prof.keywords.map((k) => ({ workspace_id: ws.id, term: k.term, kind: k.kind })));
 
-    const started = Date.now();
-    const trace: { platform: string; outcome: string; ageDays: number | null; text: string; url: string | null }[] = [];
-    const summary = await runScan(db as never, ws.id, {
-      trigger: 'manual',
-      now,
-      onPost: (p, outcome) =>
-        trace.push({
-          platform: p.platform,
-          outcome,
-          ageDays: p.postedAt ? Math.round(((now.getTime() - new Date(p.postedAt).getTime()) / 864e5) * 10) / 10 : null,
-          text: `${p.title ? `${p.title} | ` : ''}${p.content}`.replace(/\s+/g, ' ').slice(0, 300),
-          url: p.url,
-        }),
-    });
-    const { data: signals } = await db
-      .from('signals')
-      .select('platform, score, intent, score_reason, title, content, url, community, also_in, posted_at, matched_keywords, details')
-      .eq('workspace_id', ws.id)
-      .order('score', { ascending: false, nullsFirst: false });
+    // One scan, reported per platform. `label` marks the later-scan pass in the output.
+    const scanAndReport = async (label: string, now: Date) => {
+      const started = Date.now();
+      const trace: { platform: string; outcome: string; ageDays: number | null; text: string; url: string | null }[] = [];
+      const summary = await runScan(db as never, ws.id, {
+        trigger: 'manual',
+        now,
+        onPost: (p, outcome) =>
+          trace.push({
+            platform: p.platform,
+            outcome,
+            ageDays: p.postedAt ? Math.round(((now.getTime() - new Date(p.postedAt).getTime()) / 864e5) * 10) / 10 : null,
+            text: `${p.title ? `${p.title} | ` : ''}${p.content}`.replace(/\s+/g, ' ').slice(0, 300),
+            url: p.url,
+          }),
+      });
+      const { data: signals } = await db
+        .from('signals')
+        .select('platform, score, intent, score_reason, title, content, url, community, also_in, posted_at, matched_keywords, details')
+        .eq('workspace_id', ws.id)
+        .eq('scan_run_id', summary.scanRunId)
+        .order('score', { ascending: false, nullsFirst: false });
 
-    const rows = (signals ?? []).map((s) => ({
-      ...s,
-      ageDays: s.posted_at ? Math.round(((now.getTime() - new Date(s.posted_at).getTime()) / 864e5) * 10) / 10 : null,
-      text: `${s.title ? `${s.title} | ` : ''}${s.content}`.replace(/\s+/g, ' ').slice(0, 400),
-    }));
-    const median = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
-    const minScore = ws.min_score;
-    const perPlatform = Object.fromEntries(
-      PLATFORMS.map((p) => {
-        const f = summary.byPlatform[p];
-        const mine = rows.filter((r) => r.platform === p);
-        const leads = mine.filter((r) => (r.score ?? 0) >= minScore);
-        return [
-          p,
-          {
-            fetched: f?.fetched ?? 0,
-            filtered: f?.filtered ?? {},
-            scored: f?.scored ?? 0,
-            inbox: leads.length,
-            maybe: mine.filter((r) => r.score !== null && r.score >= minScore - 15 && r.score < minScore).length,
-            unscored: mine.filter((r) => r.score === null).length,
-            medianAgeDays: median(leads.map((r) => r.ageDays ?? 0)),
-            errors: summary.errors.filter((e) => e.platform === p).map((e) => `${e.provider}: ${e.message.slice(0, 120)}`),
-          },
-        ];
-      }),
-    );
-    console.log(`\n━━ ${prof.name} (${prof.persona}) — ${summary.status} in ${Math.round((Date.now() - started) / 1000)}s`);
-    console.log(`plan (${summary.plan.source}): ${summary.plan.topics.map((t) => `${t.keyword} → [${t.terms.join(', ')}]`).join('; ')}`);
-    console.log(`  competitors: ${summary.plan.competitors.join(', ') || '—'} · subreddits: ${summary.plan.subreddits.join(', ')}`);
-    for (const [p, v] of Object.entries(perPlatform)) {
-      const drops = Object.entries(v.filtered)
-        .sort((a, b) => b[1] - a[1])
-        .map(([k, n]) => `${k} ${n}`)
-        .join(', ');
-      console.log(
-        `  ${p.padEnd(10)} fetched ${String(v.fetched).padStart(4)} → scored ${String(v.scored).padStart(3)} → inbox ${String(v.inbox).padStart(3)} (maybe ${v.maybe}, unscored ${v.unscored}) median age ${v.medianAgeDays ?? '—'}d | ${drops}${v.errors.length ? ` | ERR ${v.errors.join('; ')}` : ''}`,
+      const rows = (signals ?? []).map((s) => ({
+        ...s,
+        ageDays: s.posted_at ? Math.round(((now.getTime() - new Date(s.posted_at).getTime()) / 864e5) * 10) / 10 : null,
+        text: `${s.title ? `${s.title} | ` : ''}${s.content}`.replace(/\s+/g, ' ').slice(0, 400),
+      }));
+      const median = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
+      const minScore = ws.min_score;
+      const perPlatform = Object.fromEntries(
+        PLATFORMS.map((p) => {
+          const f = summary.byPlatform[p];
+          const mine = rows.filter((r) => r.platform === p);
+          const leads = mine.filter((r) => (r.score ?? 0) >= minScore);
+          return [
+            p,
+            {
+              fetched: f?.fetched ?? 0,
+              filtered: f?.filtered ?? {},
+              scored: f?.scored ?? 0,
+              inbox: leads.length,
+              maybe: mine.filter((r) => r.score !== null && r.score >= minScore - 15 && r.score < minScore).length,
+              unscored: mine.filter((r) => r.score === null).length,
+              medianAgeDays: median(leads.map((r) => r.ageDays ?? 0)),
+              errors: summary.errors.filter((e) => e.platform === p).map((e) => `${e.provider}: ${e.message.slice(0, 120)}`),
+            },
+          ];
+        }),
       );
+      console.log(`\n━━ ${prof.name} (${prof.persona})${label ? ` — ${label}` : ''} — ${summary.status} in ${Math.round((Date.now() - started) / 1000)}s`);
+      if (!label) {
+        console.log(`plan (${summary.plan.source}): ${summary.plan.topics.map((t) => `${t.keyword} → [${t.terms.join(', ')}]`).join('; ')}`);
+        console.log(`  competitors: ${summary.plan.competitors.join(', ') || '—'} · subreddits: ${summary.plan.subreddits.join(', ')}`);
+      }
+      for (const [p, v] of Object.entries(perPlatform)) {
+        const drops = Object.entries(v.filtered)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, n]) => `${k} ${n}`)
+          .join(', ');
+        console.log(
+          `  ${p.padEnd(10)} fetched ${String(v.fetched).padStart(4)} → scored ${String(v.scored).padStart(3)} → inbox ${String(v.inbox).padStart(3)} (maybe ${v.maybe}, unscored ${v.unscored}) median age ${v.medianAgeDays ?? '—'}d | ${drops}${v.errors.length ? ` | ERR ${v.errors.join('; ')}` : ''}`,
+        );
+      }
+      report.push({ profile: prof.name, persona: prof.persona, pass: label || 'first', status: summary.status, plan: summary.plan, perPlatform, filtered: summary.filtered, signals: rows, trace });
+    };
+
+    if (!process.env.EVAL_LATER) {
+      await scanAndReport('', now);
+    } else {
+      // EVAL_LATER=1: the first scan runs as of a day ago and can't see posts from the last day;
+      // the second runs now, as the next day's scan would, and finds what appeared since.
+      const yesterday = new Date(now.getTime() - 864e5);
+      hideAfter = yesterday.getTime();
+      await scanAndReport('first scan, a day ago', yesterday);
+      hideAfter = null;
+      await scanAndReport('next day', now);
     }
-    report.push({ profile: prof.name, persona: prof.persona, status: summary.status, plan: summary.plan, perPlatform, filtered: summary.filtered, signals: rows, trace });
 
     // Remove the evaluation workspace again.
     await db.auth.admin.deleteUser(user.user.id);

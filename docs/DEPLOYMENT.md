@@ -82,7 +82,7 @@ Each platform turns on once its keys are present. The Listening page shows platf
 
 Reddit, X and LinkedIn were tested live in December 2026 with `npm run eval:leads` (see below).
 
-**How searching works.** When a workspace's keywords or offer change, one AI call builds a *search plan*: for each keyword, the 2–4 short phrases buyers actually write ("ux designer", "ai notetaker"), plus, for software, the products people switch from, and the subreddits where these buyers ask. Every platform searches with queries written for its own search engine, newest first. The first scan looks back as far as a lead stays worth answering (freelancer 10 days, agency 21, software 30); later scans search from the last one but keep any post not seen before within that age. The Listening page shows each keyword's plan.
+**How searching works.** When a workspace's keywords or offer change, one AI call builds a *search plan*: for each keyword, the 2–4 short phrases buyers actually write ("ux designer", "ai notetaker"), plus, for software, the products people switch from, and the subreddits where these buyers ask. Every platform searches with queries written for its own search engine, newest first. The first scan looks back as far as a lead stays worth answering (freelancer 14 days, agency 21, software 30); later scans search from the last one but keep any post not seen before within that age. The Listening page shows each keyword's plan.
 
 **Cost per scan.** With 5 keywords, a first scan uses about 20 ScrapeCreators credits (Reddit 10, LinkedIn 10) and up to 15 SocialData pages; later scans about 15 credits and 5 pages. Hacker News and Bluesky are free.
 
