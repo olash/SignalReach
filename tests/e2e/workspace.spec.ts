@@ -29,7 +29,10 @@ test('onboarding creates a workspace and the first scan fills the inbox', async 
   await page.getByRole('tab', { name: /Maybe/ }).click();
   await expect(page).toHaveURL(/view=maybe/);
   const maybes = (await page.locator('[data-signal-id] [title="Intent score (0–100)"]').allInnerTexts()).map((s) => Number(s.replace(/\D/g, '')));
-  for (const n of maybes) expect(n).toBeGreaterThanOrEqual(35), expect(n).toBeLessThan(50);
+  for (const n of maybes) {
+    expect(n).toBeGreaterThanOrEqual(35);
+    expect(n).toBeLessThan(50);
+  }
 });
 
 test('triage with the keyboard, draft a reply and track it through the pipeline', async ({ page, context }) => {

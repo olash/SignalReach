@@ -14,6 +14,9 @@
  * Needs `npx supabase start`. Source keys are read from the environment as usual; set them to
  * any placeholder where a proxy adds the real key. Gemini can be called through its
  * OpenAI-compatible endpoint (EVAL_GEMINI=openai) when the key is sent as a bearer token.
+ *
+ * Other options: EVAL_LABEL names the results file, EVAL_ONLY runs the profiles whose name
+ * contains it, EVAL_NOW pins the clock (a replay finds its recording on the same day).
  */
 import { config } from 'dotenv';
 import { createHash, randomUUID } from 'node:crypto';
