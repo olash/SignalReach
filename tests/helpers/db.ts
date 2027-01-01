@@ -8,11 +8,23 @@ export function adminClient() {
   });
 }
 
+export const TEST_PASSWORD = 'correct-horse-battery-staple-42';
+
+/** A client signed in as `email` with TEST_PASSWORD (a fresh, password-only session). */
+export async function signIn(email: string) {
+  const client = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await client.auth.signInWithPassword({ email, password: TEST_PASSWORD });
+  if (error) throw error;
+  return client;
+}
+
 /** Creates a confirmed user and returns a client signed in as them. */
 export async function createUser(name = 'Test User'): Promise<{ id: string; email: string; client: SupabaseClient<Database> }> {
   const admin = adminClient();
   const email = `test-${randomUUID().slice(0, 8)}@example.com`;
-  const password = 'correct-horse-battery-staple';
+  const password = TEST_PASSWORD;
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
   if (error || !data.user) throw error ?? new Error('createUser failed');
   const client = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {

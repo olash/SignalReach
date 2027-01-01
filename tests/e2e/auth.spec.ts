@@ -34,7 +34,7 @@ test('signup rejects short passwords', async ({ page }) => {
   await page.getByLabel('Work email').fill('short@example.com');
   await page.getByLabel('Password').fill('abc');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.locator('form [role="alert"]')).toContainText('at least 8 characters');
+  await expect(page.locator('form [role="alert"]')).toContainText('at least 10 characters');
 });
 
 test('addresses from the old app still lead somewhere useful', async ({ page }) => {

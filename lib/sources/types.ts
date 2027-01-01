@@ -47,7 +47,29 @@ export interface SearchParams {
   gigBoards?: readonly string[];
   /** Providers that read a variable number of pages count each paid request here. */
   meter?: { requests: number };
+  /**
+   * Whether a page's posts justify paying for the next page: true when at least one could be a
+   * lead (passes the cheap filters). Without it, pages are read while they stay in the window.
+   */
+  worthMore?: (posts: SourcePost[]) => boolean;
+  /** The shared response cache and daily spend caps (set by the scan). */
+  services?: ProviderServices;
   signal?: AbortSignal;
+}
+
+/** What a scan lends paid providers: a shared response cache and daily spend caps. */
+export interface ProviderServices {
+  cache?: {
+    get(key: string): Promise<unknown>;
+    put(key: string, provider: string, body: unknown, ttlSeconds: number): Promise<void>;
+  };
+  spend?: {
+    /** Takes `credits` from today's cap for `provider`; throws SpendCapError when it's used up. */
+    take(provider: string, credits: number): Promise<void>;
+    /** Gives back credits for a request that failed without being charged. */
+    give(provider: string, credits: number): Promise<void>;
+  };
+  onCacheHit?(provider: string): void;
 }
 
 export interface SourceAdapter {
@@ -77,5 +99,13 @@ export class SourceError extends Error {
   ) {
     super(message);
     this.name = 'SourceError';
+  }
+}
+
+/** A provider's daily spend cap is used up: the search is skipped, never sent to a backup. */
+export class SpendCapError extends SourceError {
+  constructor(provider: string) {
+    super(`${provider} reached its daily spend cap`, provider, 429);
+    this.name = 'SpendCapError';
   }
 }

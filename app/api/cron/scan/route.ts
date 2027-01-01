@@ -14,9 +14,12 @@ const TIME_BUDGET_MS = 240_000;
 
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const db = createAdminClient();
+  // Clear expired cached responses and old rate-limit counters.
+  const { error: purgeError } = await db.rpc('purge_expired');
+  if (purgeError) console.error('[cron] purge failed', purgeError.message);
   // Paused: claim nothing, so no workspace is scanned and no searches are spent.
   if (!automaticScans()) return NextResponse.json({ claimed: 0, results: [], paused: true });
-  const db = createAdminClient();
   const started = Date.now();
   const { data: due, error } = await db.rpc('claim_due_workspaces', { p_limit: BATCH });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

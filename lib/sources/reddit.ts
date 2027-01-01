@@ -1,6 +1,7 @@
 import { env } from '@/lib/env';
 import { parseKeyword } from '@/lib/pipeline/matching';
 import { fetchJson, num, str, toIso } from './http';
+import { paidGet } from './paid';
 import type { Persona } from '@/lib/ai/types';
 import { bareName, hasDomain, isSingleWord, joinWithin, quote } from './queries';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
@@ -232,7 +233,8 @@ export const redditScrapeCreatorsAdapter: SourceAdapter = {
   // the gig boards for one keyword: at most 3 pages each on a first scan, 2 after. Most stop at
   // the first page; `meter` counts what was used so the rest goes back to the allowance.
   requests: ({ deep, gigBoards }) => (2 + (gigBoards?.length ? 1 : 0)) * (deep ? 3 : 2),
-  async search({ query, terms = [], communities = [], competitors = [], persona, deep, since, limit, exclude, gigBoards, meter, signal }: SearchParams) {
+  async search(p: SearchParams) {
+    const { query, terms = [], communities = [], competitors = [], persona, deep, since, limit, exclude, gigBoards } = p;
     const timeframe = redditTimeWindow(since);
     // Results are newest first, 25 a page. A full page whose oldest post is still inside the
     // window has more behind it: a first scan reads up to 3 pages, a later one up to 2.
@@ -243,18 +245,25 @@ export const redditScrapeCreatorsAdapter: SourceAdapter = {
       for (let page = 0; page < maxPages; page++) {
         const params = new URLSearchParams({ query: q, sort: 'new', timeframe });
         if (after) params.set('after', after);
-        const data = await fetchJson<unknown>(`https://api.scrapecreators.com/v1/reddit/search?${params}`, {
-          provider: 'scrapecreators',
-          headers: { 'x-api-key': env.scrapeCreatorsKey()! },
-          signal,
-        });
-        if (meter) meter.requests++;
+        const { data } = await paidGet<unknown>(
+          {
+            provider: 'scrapecreators',
+            url: `https://api.scrapecreators.com/v1/reddit/search?${params}`,
+            headers: { 'x-api-key': env.scrapeCreatorsKey()! },
+            // Gig boards are read for their newest posts, so they go stale sooner.
+            ttlSeconds: via ? 15 * 60 : 30 * 60,
+          },
+          p,
+        );
         const raw = extractRedditPosts(data);
-        const posts = raw.map(mapRedditPost).filter((p): p is SourcePost => p !== null);
-        out.push(...(via ? posts.map((p) => ({ ...p, via })) : posts));
+        const found = raw.map(mapRedditPost).filter((x): x is SourcePost => x !== null);
+        const posts = via ? found.map((x) => ({ ...x, via })) : found;
+        out.push(...posts);
         after = redditNextPage(data);
         if (!after || raw.length < REDDIT_PAGE) break;
-        const oldest = Math.min(...posts.map((p) => (p.postedAt ? Date.parse(p.postedAt) : Infinity)));
+        // Only pay for the next page when this one had something worth reading.
+        if (p.worthMore && !p.worthMore(posts)) break;
+        const oldest = Math.min(...posts.map((x) => (x.postedAt ? Date.parse(x.postedAt) : Infinity)));
         if (!Number.isFinite(oldest) || oldest <= since.getTime()) break;
       }
       return out.slice(0, Math.max(limit, REDDIT_PAGE) * maxPages);

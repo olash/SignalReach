@@ -5,6 +5,7 @@ import { effectivePlan, planLimits } from '@/lib/plans';
 import { PLATFORM_META, type Platform } from '@/lib/platforms';
 import { getAdapter as defaultGetAdapter, isAccountProblem, type SourceAdapter, type SourcePost } from '@/lib/sources';
 import { notifyProviderProblem } from '@/lib/server/provider-health';
+import { createProviderServices } from '@/lib/server/provider-services';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
@@ -109,6 +110,18 @@ export function nextSearchAt(emptyStreak: number, intervalMinutes: number, now: 
 }
 
 type SearchStats = Database['public']['Tables']['search_stats']['Row'];
+
+/**
+ * Orders paid searches for a short allowance: new searches first (they haven't had a chance),
+ * then the most useful leads per credit spent, then the shortest run of empty searches.
+ */
+export function compareYield(a: Pick<SearchStats, 'searches' | 'useful' | 'credits_used' | 'empty_streak'> | undefined, b: typeof a): number {
+  const score = (st: typeof a) => (!st || st.searches === 0 ? Infinity : st.useful / Math.max(st.credits_used, st.searches, 1));
+  const sa = score(a);
+  const sb = score(b);
+  if (sa !== sb) return sa > sb ? -1 : 1;
+  return (a?.empty_streak ?? 0) - (b?.empty_streak ?? 0);
+}
 
 /** Leads the business kept (saved, replied, won...) count as wanted; ones it archived unreplied, as not. */
 const KEPT_STATUSES = ['saved', 'replied', 'conversation', 'won', 'lost'] as const;
@@ -316,10 +329,9 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       } else {
         reserved = granted ?? 0;
         if (reserved < want) {
-          const streak = (j: Job) => stats.get(statsKey(j.platform, j.keyword))?.empty_streak ?? 0;
           let budget = reserved;
           const keep = new Set<Job>();
-          for (const j of [...paid].sort((a, b) => streak(a) - streak(b))) {
+          for (const j of [...paid].sort((a, b) => compareYield(stats.get(statsKey(a.platform, a.keyword)), stats.get(statsKey(b.platform, b.keyword))))) {
             if (j.cost <= budget) {
               keep.add(j);
               budget -= j.cost;
@@ -337,6 +349,27 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         }
       }
     }
+
+    // The free checks a post must pass before anything is paid for it (the AI, or the next page
+    // of results): null when it could be a lead, otherwise why not.
+    type Match = NonNullable<ReturnType<typeof matchTopics>>;
+    const screen = (p: SourcePost): { reason: ScanFilterReason } | { match: Match } => {
+      const text = `${p.title ?? ''}\n${p.content}`;
+      let match = text.trim().length < 15 ? null : matchTopics(text, plan.topics, plan.competitors);
+      // A gig-board request names what it needs in its own words ("logo for my bakery").
+      if (match && p.via === 'gig-board' && match.keywords.length === 0 && match.competitors.length === 0) match = gigMatches(text, plan.topics);
+      if (!match || (match.keywords.length === 0 && match.competitors.length === 0)) return { reason: 'no_match' };
+      if (isExcluded(text, excludes) || isCommunityExcluded(p.community, ws.excluded_communities)) return { reason: 'excluded' };
+      if (isCompetitorAccount(p.authorHandle, p.authorName, plan.competitors)) return { reason: 'seller' };
+      const verdict = assessPost(
+        { title: p.title, content: p.content, community: p.community, hasLink: p.hasLink },
+        { competitors: match.competitors, subjectStems: match.stems, persona },
+      );
+      return verdict.keep ? { match } : { reason: verdict.reason };
+    };
+    // Another page is worth paying for only if this one had a post that could be a lead.
+    const worthMore = (posts: SourcePost[]) => posts.some((p) => (!p.postedAt || Date.parse(p.postedAt) >= oldest) && 'match' in screen(p));
+    const services = createProviderServices(db);
 
     // 1. Fetch
     const found = new Map<string, { post: SourcePost; jobs: Job[]; inWindow: Job[] }>();
@@ -358,6 +391,8 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
           exclude: excludes,
           gigBoards: job.gigBoards,
           meter: job.meter,
+          worthMore,
+          services,
         });
         job.ok = true;
         job.returned = posts.length;
@@ -379,6 +414,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     for (const [provider, status] of refused) {
       await notifyProviderProblem(db, provider, status).catch((err) => console.error('[scan] provider warning failed', (err as Error).message));
     }
+    await services.finish().catch((err) => console.error('[scan] usage record failed', (err as Error).message));
 
     // Give back what wasn't used: searches that failed never reached the provider's meter, and
     // a search that stopped at its first page used less than its reservation.
@@ -405,30 +441,12 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         bump('old', p.platform);
         continue;
       }
-      const text = `${p.title ?? ''}\n${p.content}`;
-      let match = text.trim().length < 15 ? null : matchTopics(text, plan.topics, plan.competitors);
-      // A gig-board request names what it needs in its own words ("logo for my bakery").
-      if (match && p.via === 'gig-board' && match.keywords.length === 0 && match.competitors.length === 0) match = gigMatches(text, plan.topics);
-      if (!match || (match.keywords.length === 0 && match.competitors.length === 0)) {
-        bump('no_match', p.platform);
-        continue;
-      }
-      if (isExcluded(text, excludes) || isCommunityExcluded(p.community, ws.excluded_communities)) {
-        bump('excluded', p.platform);
-        continue;
-      }
-      if (isCompetitorAccount(p.authorHandle, p.authorName, plan.competitors)) {
-        bump('seller', p.platform);
-        continue;
-      }
-      const verdict = assessPost(
-        { title: p.title, content: p.content, community: p.community, hasLink: p.hasLink },
-        { competitors: match.competitors, subjectStems: match.stems, persona },
-      );
-      if (!verdict.keep) {
+      const verdict = screen(p);
+      if ('reason' in verdict) {
         bump(verdict.reason, p.platform);
         continue;
       }
+      const { match } = verdict;
       // The same text posted in several communities, or again later, is one lead.
       const keys = contentKeys(p);
       const twin = keys.map((k) => byKey.get(k)).find(Boolean);
@@ -598,6 +616,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
             returned: (prev?.returned ?? 0) + j.returned,
             kept: (prev?.kept ?? 0) + j.kept,
             useful: (prev?.useful ?? 0) + j.useful,
+            credits_used: (prev?.credits_used ?? 0) + usedCost(j),
             empty_streak: streak,
             last_searched_at: now.toISOString(),
             last_useful_at: j.useful > 0 ? now.toISOString() : (prev?.last_useful_at ?? null),

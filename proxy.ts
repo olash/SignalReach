@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { secondStepPending } from '@/lib/mfa';
 import { contentSecurityPolicy, newNonce, usesNonce } from '@/lib/security/headers';
 
 const PROTECTED = ['/app', '/onboarding'];
@@ -59,11 +60,26 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && PROTECTED.some((p) => path === p || path.startsWith(p + '/'))) {
+  const isProtected = PROTECTED.some((p) => path === p || path.startsWith(p + '/'));
+  if (!user && (isProtected || path === '/verify')) {
     const login = request.nextUrl.clone();
     login.pathname = '/login';
     login.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return finish(NextResponse.redirect(login));
+  }
+  // Signed in with the password but not yet the authenticator code: finish that first.
+  const pending = user ? await secondStepPending(supabase, user) : false;
+  if (pending && (isProtected || AUTH_PAGES.includes(path))) {
+    const verify = request.nextUrl.clone();
+    verify.pathname = '/verify';
+    verify.search = `?next=${encodeURIComponent(isProtected ? path + request.nextUrl.search : '/app')}`;
+    return finish(NextResponse.redirect(verify));
+  }
+  if (user && !pending && path === '/verify') {
+    const app = request.nextUrl.clone();
+    app.pathname = '/app';
+    app.search = '';
+    return finish(NextResponse.redirect(app));
   }
   if (user && AUTH_PAGES.includes(path)) {
     const app = request.nextUrl.clone();

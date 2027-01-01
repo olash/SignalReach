@@ -134,6 +134,34 @@ export async function checkProviderBalances(db: Db): Promise<BalanceCheck> {
   return { balances: summary, emailed: ok ? 'low' : null, errors };
 }
 
+/** Daily ceilings on paid requests per provider (SCRAPECREATORS_DAILY_MAX, SOCIALDATA_DAILY_MAX). */
+export function dailyCap(provider: string): number | null {
+  if (provider === 'scrapecreators') return env.scrapeCreatorsDailyMax();
+  if (provider === 'socialdata') return env.socialDataDailyMax();
+  return null;
+}
+
+/** `provider` reached its daily spend cap: searches on it stop until midnight UTC. Emails at most daily. */
+export async function notifyProviderCap(db: Db, provider: string): Promise<boolean> {
+  if (!(provider in PROVIDERS) || !env.resendApiKey()) return false;
+  const to = env.opsAlertEmail();
+  if (!to) return false;
+  const key = `spend-cap:${provider}`;
+  if (!(await claim(db, key, '20 hours'))) return false;
+  const p = PROVIDERS[provider as PaidProvider];
+  const cap = dailyCap(provider) ?? 0;
+  const envName = provider === 'socialdata' ? 'SOCIALDATA_DAILY_MAX' : 'SCRAPECREATORS_DAILY_MAX';
+  return send(
+    db,
+    [key],
+    to,
+    `SignalReach: ${p.name} reached its daily limit — ${p.platforms} searches paused until midnight UTC`,
+    wrap(
+      `<p>SignalReach made ${cap.toLocaleString('en-US')} paid requests to <b>${p.name}</b> today, its daily ceiling, so scans skip ${p.platforms} until midnight UTC. The ceiling stops a bug or abuse from draining the balance overnight.</p><p>If this is normal growth, raise <code>${envName}</code> in Vercel and redeploy. If it isn't, look at which workspaces scanned most today.</p>`,
+    ),
+  );
+}
+
 /** A scan found `provider` out of balance (402) or refusing the key (401/403): email at once, at most daily. */
 export async function notifyProviderProblem(db: Db, provider: string, status: number): Promise<boolean> {
   if (!(provider in PROVIDERS) || !env.resendApiKey()) return false;
@@ -154,5 +182,53 @@ export async function notifyProviderProblem(db: Db, provider: string, status: nu
     to,
     `SignalReach: ${p.name} ${what} — ${p.platforms} searches are paused`,
     wrap(`<p><b>${p.name} ${what}</b>, so scans are skipping ${p.platforms} searches. Users' searches on it aren't counted against their allowance, and no other provider is charged instead.</p><p>${fix}</p>`),
+  );
+}
+
+/**
+ * Once a week: paid requests and cache savings per provider, and new leads per platform, so the
+ * operator can see where credits turn into leads. Totals only; no customer keywords or posts.
+ */
+export async function sendUsageSummary(db: Db): Promise<boolean> {
+  if (!env.resendApiKey()) return false;
+  const to = env.opsAlertEmail();
+  if (!to) return false;
+  const since = new Date(Date.now() - 7 * 86_400_000);
+  const [{ data: spend }, { data: runs }] = await Promise.all([
+    db.rpc('provider_spend_since', { p_from: since.toISOString().slice(0, 10) }),
+    db.from('scan_runs').select('by_platform').gte('created_at', since.toISOString()).limit(5000),
+  ]);
+  if (!spend?.length && !runs?.length) return false;
+  if (!(await claim(db, 'usage-summary', '6 days 20 hours'))) return false;
+
+  const leads = new Map<string, { fetched: number; inserted: number }>();
+  for (const r of runs ?? []) {
+    for (const [platform, f] of Object.entries((r.by_platform ?? {}) as Record<string, { fetched?: number; inserted?: number }>)) {
+      const t = leads.get(platform) ?? { fetched: 0, inserted: 0 };
+      t.fetched += f.fetched ?? 0;
+      t.inserted += f.inserted ?? 0;
+      leads.set(platform, t);
+    }
+  }
+  const spendRows = (spend ?? [])
+    .map((s) => {
+      const name = PROVIDERS[s.provider as PaidProvider]?.name ?? s.provider;
+      const total = Number(s.spent) + Number(s.cached);
+      const saved = total ? Math.round((Number(s.cached) / total) * 100) : 0;
+      return `<li><b>${name}</b>: ${Number(s.spent).toLocaleString('en-US')} paid requests, ${Number(s.cached).toLocaleString('en-US')} answered from the cache (${saved}% saved)</li>`;
+    })
+    .join('');
+  const leadRows = [...leads]
+    .sort((a, b) => b[1].inserted - a[1].inserted)
+    .map(([platform, t]) => `<li><b>${platform}</b>: ${t.inserted.toLocaleString('en-US')} new leads from ${t.fetched.toLocaleString('en-US')} posts read</li>`)
+    .join('');
+  return send(
+    db,
+    ['usage-summary'],
+    to,
+    'SignalReach: this week’s searches and leads',
+    wrap(
+      `<p>The last 7 days, across all workspaces (${(runs ?? []).length.toLocaleString('en-US')} scans).</p><p><b>Data providers</b></p><ul>${spendRows || '<li>No paid requests.</li>'}</ul><p><b>Leads by platform</b></p><ul>${leadRows || '<li>No scans.</li>'}</ul>`,
+    ),
   );
 }

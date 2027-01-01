@@ -1,5 +1,6 @@
 import { env } from '@/lib/env';
-import { fetchJson, num, str, toIso } from './http';
+import { num, str, toIso } from './http';
+import { paidGet } from './paid';
 import { PRODUCT_INTENTS, isSingleWord, joinWithin, productSubjects, quote, requestPhrases, searchTerms } from './queries';
 import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
@@ -122,24 +123,29 @@ export const xSocialDataAdapter: SourceAdapter = {
       for (let page = 0; page < X_MAX_PAGES; page++) {
         const params = new URLSearchParams({ query, type: 'Latest' });
         if (cursor) params.set('cursor', cursor);
-        let data: { tweets?: SocialDataTweet[]; next_cursor?: string | null };
+        let data: { tweets?: SocialDataTweet[]; next_cursor?: string | null } | null;
         try {
-          data = await fetchJson(`https://api.socialdata.tools/twitter/search?${params}`, {
-            provider: 'socialdata',
-            headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' },
-            signal: p.signal,
-          });
+          ({ data } = await paidGet<{ tweets?: SocialDataTweet[]; next_cursor?: string | null }>(
+            {
+              provider: 'socialdata',
+              url: `https://api.socialdata.tools/twitter/search?${params}`,
+              headers: { authorization: `Bearer ${env.socialDataKey()}`, accept: 'application/json' },
+              ttlSeconds: 30 * 60,
+            },
+            p,
+          ));
         } catch (err) {
           if (page === 0) throw err;
           console.warn(`[sources] socialdata page ${page + 1} failed (${(err as Error).message}); keeping ${posts.length} posts`);
           break;
         }
-        if (p.meter) p.meter.requests++;
-        const batch = (data.tweets ?? []).map(mapSocialDataTweet).filter((x): x is SourcePost => x !== null);
+        const batch = (data?.tweets ?? []).map(mapSocialDataTweet).filter((x): x is SourcePost => x !== null);
         posts.push(...batch);
-        cursor = data.next_cursor ?? undefined;
+        cursor = data?.next_cursor ?? undefined;
         const oldest = batch.at(-1)?.postedAt;
         if (!cursor || batch.length === 0 || (oldest && new Date(oldest) < p.since)) break;
+        // Only pay for the next page when this one had something worth reading.
+        if (p.worthMore && !p.worthMore(batch)) break;
       }
       return posts;
     };
@@ -242,13 +248,20 @@ export const xScrapeCreatorsAdapter: SourceAdapter = {
   // Results are ranked, not newest first, so a post from a few days ago can appear for the first
   // time in today's search. Look back a week; posts already stored are skipped before scoring.
   minLookbackMs: 7 * 24 * 3600 * 1000,
-  async search({ query, limit, exclude, signal }: SearchParams) {
-    const params = new URLSearchParams({ query: xSearchQuery(query, exclude) });
-    const data = await fetchJson<{ posts?: ScrapeCreatorsTweet[] }>(
-      `https://api.scrapecreators.com/v1/twitter/search/posts?${params}`,
-      { provider: 'scrapecreators', headers: { 'x-api-key': env.scrapeCreatorsKey()! }, signal },
+  metered: true,
+  async search(p: SearchParams) {
+    const params = new URLSearchParams({ query: xSearchQuery(p.query, p.exclude) });
+    const { data } = await paidGet<{ posts?: ScrapeCreatorsTweet[] }>(
+      {
+        provider: 'scrapecreators',
+        url: `https://api.scrapecreators.com/v1/twitter/search/posts?${params}`,
+        headers: { 'x-api-key': env.scrapeCreatorsKey()! },
+        ttlSeconds: 30 * 60,
+      },
+      p,
     );
-    return (data.posts ?? [])
+    const limit = p.limit;
+    return (data?.posts ?? [])
       .map(mapScrapeCreatorsTweet)
       .filter((p): p is SourcePost => p !== null)
       .slice(0, limit);

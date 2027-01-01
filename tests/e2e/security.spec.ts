@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { totp } from '../helpers/totp';
 import { onboard, signUp } from './helpers';
 
 // Every page must load under the Content-Security-Policy without a single blocked script, style
@@ -63,4 +64,33 @@ test('API routes never render anything', async ({ request }) => {
   expect(res.status()).toBe(401);
   expect(res.headers()['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'");
   expect(res.headers()['cache-control']).toContain('no-store');
+});
+
+test('two-step sign-in: set up once, then the password alone is not enough', async ({ page, context }) => {
+  const { email, password } = await signUp(page);
+  await onboard(page);
+  await page.goto('/app/account');
+  const card = page.getByTestId('two-step');
+  await card.getByRole('button', { name: 'Set up' }).click();
+  const secret = (await card.getByTestId('totp-secret').innerText()).trim();
+  await card.getByLabel('Code from the app').fill(totp(secret));
+  await card.getByRole('button', { name: 'Turn on' }).click();
+  await expect(card).toContainText('On.');
+
+  // A new sign-in with the password stops at the code step, and the app stays out of reach.
+  await context.clearCookies();
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.locator('#password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/verify**');
+  await page.goto('/app/account');
+  await page.waitForURL('**/verify**');
+  await page.getByLabel('Authentication code').fill('000000');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('form [role="alert"]')).toContainText('did not work');
+  await page.getByLabel('Authentication code').fill(totp(secret, Date.now() + 30_000));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.waitForURL('**/app/account');
+  await expect(page.getByTestId('two-step')).toContainText('On.');
 });

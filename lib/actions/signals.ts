@@ -1,6 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { draftReply, TONES, type Tone } from '@/lib/ai';
+import { rateLimit } from '@/lib/server/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/lib/supabase/database.types';
 import { ActionError, currentUser, run, workspaceGuard } from './guard';
@@ -60,6 +61,8 @@ export async function generateDraft(input: { signalId: string; tone: Tone; instr
       .maybeSingle();
     if (!signal) throw new ActionError('Signal not found.');
     const { db, user, workspace, limits } = await workspaceGuard(signal.workspace_id);
+    await rateLimit('draftBurst', user.id);
+    await rateLimit('draftHour', user.id);
     const { data: allowed } = await db.rpc('consume_usage', { p_user: workspace.owner_id, p_kind: 'drafts', p_limit: limits.draftsPerMonth });
     if (!allowed) throw new ActionError(`You've used all ${limits.draftsPerMonth} AI drafts on this plan this month. Upgrade for more.`);
     let content: string;

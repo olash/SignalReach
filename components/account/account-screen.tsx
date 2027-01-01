@@ -8,6 +8,8 @@ import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
 import { deleteAccount, signOut, updateProfileName } from '@/lib/actions/account';
+import { PASSWORD_HINT, passwordProblem } from '@/lib/password';
+import { TwoStepCard } from './two-step-card';
 import { createClient } from '@/lib/supabase/client';
 
 export function AccountScreen({ name: initialName, email, hasPassword }: { name: string; email: string; hasPassword: boolean }) {
@@ -52,7 +54,7 @@ export function AccountScreen({ name: initialName, email, hasPassword }: { name:
         <Card>
           <CardHeader title={hasPassword ? 'Change password' : 'Set a password'} />
           <CardBody>
-            <Field label="New password" htmlFor="new-password" hint="At least 8 characters.">
+            <Field label="New password" htmlFor="new-password" hint={PASSWORD_HINT}>
               <Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
           </CardBody>
@@ -60,8 +62,10 @@ export function AccountScreen({ name: initialName, email, hasPassword }: { name:
             <Button
               size="sm"
               loading={busy === 'password'}
-              disabled={password.length < 8}
+              disabled={password.length === 0}
               onClick={async () => {
+                const problem = passwordProblem(password);
+                if (problem) return toast.error(problem);
                 setBusy('password');
                 const { error } = await createClient().auth.updateUser({ password });
                 setBusy(null);
@@ -76,6 +80,8 @@ export function AccountScreen({ name: initialName, email, hasPassword }: { name:
             </Button>
           </CardFooter>
         </Card>
+
+        <TwoStepCard />
 
         <Card>
           <CardHeader title="Session" />

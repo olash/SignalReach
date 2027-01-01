@@ -78,6 +78,15 @@ end $$;
 revoke execute on function public.reserve_provider_spend(text, numeric, numeric) from public, anon, authenticated;
 grant execute on function public.reserve_provider_spend(text, numeric, numeric) to service_role;
 
+-- Gives back `p_amount` of today's spend (a request that failed without being charged).
+create or replace function public.release_provider_spend(p_provider text, p_amount numeric)
+returns void language sql security definer set search_path = '' as $$
+  update private.provider_spend s set spent = greatest(s.spent - p_amount, 0)
+  where s.provider = p_provider and s.day = (now() at time zone 'utc')::date;
+$$;
+revoke execute on function public.release_provider_spend(text, numeric) from public, anon, authenticated;
+grant execute on function public.release_provider_spend(text, numeric) to service_role;
+
 -- Records `p_hits` cache hits for `p_provider` today.
 create or replace function public.record_cache_hits(p_provider text, p_hits int)
 returns void language sql security definer set search_path = '' as $$
@@ -134,3 +143,29 @@ grant execute on function public.purge_expired() to service_role;
 
 -- ─── 5. Credits per search, for spending where leads come from ─────────────
 alter table public.search_stats add column credits_used integer not null default 0;
+
+-- ─── 6. Two-step sign-in, enforced by the database ─────────────────────────
+-- Once someone turns on an authenticator app, a session that only passed the password step
+-- (aal1) sees and changes nothing: not through the app, and not by calling the API directly with
+-- a phished password.
+create or replace function private.mfa_satisfied()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
+    or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified');
+$$;
+revoke execute on function private.mfa_satisfied() from public, anon;
+grant execute on function private.mfa_satisfied() to authenticated, service_role;
+
+do $$
+declare t record;
+begin
+  for t in
+    select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity
+  loop
+    execute format('drop policy if exists "mfa: second step required" on public.%I', t.relname);
+    execute format(
+      'create policy "mfa: second step required" on public.%I as restrictive for all to authenticated using ((select private.mfa_satisfied())) with check ((select private.mfa_satisfied()))',
+      t.relname);
+  end loop;
+end $$;

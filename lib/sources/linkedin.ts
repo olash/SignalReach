@@ -1,7 +1,8 @@
 import { env } from '@/lib/env';
 import { fetchJson, num, str, toIso } from './http';
+import { paidGet } from './paid';
 import { bareName, quote, requestPhrases } from './queries';
-import { SourceError, type SearchParams, type SourceAdapter, type SourcePost } from './types';
+import type { SearchParams, SourceAdapter, SourcePost } from './types';
 
 // LinkedIn has no public post-search API. Two providers are supported:
 //
@@ -93,16 +94,19 @@ export const linkedInScrapeCreatorsAdapter: SourceAdapter = {
     const results = await Promise.all(
       phrases.map(async (query) => {
         const params = new URLSearchParams({ query, date_posted: scrapeCreatorsDateWindow(p.since) });
-        // A search with no results comes back as 404 (and costs nothing).
-        const data = await fetchJson<{ posts?: ScrapeCreatorsLinkedInPost[] }>(
-          `https://api.scrapecreators.com/v1/linkedin/search/posts?${params}`,
-          { provider: 'scrapecreators', headers: { 'x-api-key': env.scrapeCreatorsKey()! }, signal: p.signal },
-        ).catch((err) => {
-          if (err instanceof SourceError && err.status === 404) return null;
-          throw err;
-        });
+        const { data } = await paidGet<{ posts?: ScrapeCreatorsLinkedInPost[] }>(
+          {
+            provider: 'scrapecreators',
+            url: `https://api.scrapecreators.com/v1/linkedin/search/posts?${params}`,
+            headers: { 'x-api-key': env.scrapeCreatorsKey()! },
+            // Posts reach Google's index late, so a few hours' reuse loses nothing.
+            ttlSeconds: 3 * 3600,
+            // A search with no results comes back as 404 (and costs nothing).
+            emptyStatus: 404,
+          },
+          p,
+        );
         if (!data) return [];
-        if (p.meter) p.meter.requests++;
         return (data.posts ?? []).map(mapScrapeCreatorsLinkedInPost).filter((x): x is SourcePost => x !== null);
       }),
     );

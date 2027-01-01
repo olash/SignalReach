@@ -11,6 +11,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import { fetchSiteText } from '@/lib/web/fetch-site';
 import { ActionError, currentUser, run, workspaceGuard } from './guard';
 import { queueScan } from '@/lib/server/queue-scan';
+import { rateLimit } from '@/lib/server/rate-limit';
 
 const persona = z.enum(['freelancer', 'agency', 'saas']);
 const term = z.string().trim().min(2).max(100);
@@ -20,8 +21,9 @@ const shortList = (max: number, len = 200) => z.array(z.string().trim().min(1).m
 
 export async function analyzeWebsite(input: { url: string; persona: 'freelancer' | 'agency' | 'saas' }) {
   return run(async () => {
-    await currentUser();
+    const { user } = await currentUser();
     const p = persona.parse(input.persona);
+    await rateLimit('analyze', user.id);
     let site: { url: string; text: string };
     try {
       site = await fetchSiteText(input.url);
@@ -47,7 +49,8 @@ export async function suggestKeywordsFor(input: {
   existing?: string[];
 }) {
   return run(async () => {
-    await currentUser();
+    const { user } = await currentUser();
+    await rateLimit('suggest', user.id);
     try {
       return await suggestKeywords(
         {
@@ -236,7 +239,8 @@ export async function removeKeyword(workspaceId: string, keywordId: string) {
 
 export async function suggestMoreKeywords(workspaceId: string) {
   return run(async () => {
-    const { db, workspace } = await workspaceGuard(workspaceId);
+    const { db, workspace, user } = await workspaceGuard(workspaceId);
+    await rateLimit('suggest', user.id);
     const { data: existing } = await db.from('keywords').select('term').eq('workspace_id', workspaceId);
     try {
       const s = await suggestKeywords(
@@ -271,6 +275,7 @@ export async function sendTestAlert(workspaceId: string) {
     const { workspace, limits } = await workspaceGuard(workspaceId, { admin: true });
     if (!limits.alerts) throw new ActionError('Instant alerts are available on Pro and Agency.');
     if (!workspace.slack_webhook_url) throw new ActionError('Save a webhook URL first.');
+    await rateLimit('testAlert', workspaceId);
     try {
       await sendWebhookAlert(
         workspace.slack_webhook_url,
@@ -292,6 +297,7 @@ export async function inviteMember(workspaceId: string, email: string) {
     const addr = z.string().trim().toLowerCase().email('Enter a valid email').safeParse(email);
     if (!addr.success) throw new ActionError(addr.error.issues[0].message);
     const { db, user, limits } = await workspaceGuard(workspaceId, { admin: true });
+    await rateLimit('invite', user.id);
     const [{ count: members }, { count: invites }] = await Promise.all([
       db.from('workspace_members').select('user_id', { count: 'exact', head: true }).eq('workspace_id', workspaceId),
       db.from('workspace_invites').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId).is('accepted_at', null),

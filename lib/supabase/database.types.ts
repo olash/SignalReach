@@ -322,6 +322,9 @@ isOneToOne: false
 "release_ops_alert":
 { Args: { "p_key": string }; Returns: undefined
                            },
+"release_provider_spend":
+{ Args: { "p_amount": number,"p_provider": string }; Returns: undefined
+                           },
 "release_searches":
 { Args: { "p_count": number,"p_user": string }; Returns: undefined
                            },

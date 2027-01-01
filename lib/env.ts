@@ -16,6 +16,11 @@ function required(name: string, ...fallbacks: string[]): string {
   throw new Error(`Missing required environment variable ${name}. See .env.example.`);
 }
 
+function positiveInt(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return value && Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
 export const env = {
   supabaseUrl: () => required('NEXT_PUBLIC_SUPABASE_URL'),
   supabasePublishableKey: () =>
@@ -35,6 +40,9 @@ export const env = {
 
   scrapeCreatorsKey: () => read('SCRAPECREATORS_API_KEY'),
   socialDataKey: () => read('SOCIALDATA_API_KEY'),
+  /** Most paid requests a provider may get in one UTC day, across all workspaces. */
+  scrapeCreatorsDailyMax: () => positiveInt(read('SCRAPECREATORS_DAILY_MAX'), 300),
+  socialDataDailyMax: () => positiveInt(read('SOCIALDATA_DAILY_MAX'), 500),
   redditClientId: () => read('REDDIT_CLIENT_ID'),
   redditClientSecret: () => read('REDDIT_CLIENT_SECRET'),
   redditUserAgent: () => read('REDDIT_USER_AGENT') ?? 'web:signalreach:1.0 (by /u/signalreach)',

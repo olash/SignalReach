@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { adminClient, createUser, createWorkspace } from '../helpers/db';
+import { adminClient, createUser, createWorkspace, signIn } from '../helpers/db';
+import { totp } from '../helpers/totp';
 
 // These run against the local Supabase stack (`supabase start`). They check the security
 // model: what a signed-in user can and cannot do directly through the public API.
@@ -297,5 +298,30 @@ describe('rate limits, spend caps and the shared cache', () => {
       u.client.rpc('claim_due_workspaces', { p_limit: 10 }),
     ];
     for (const res of await Promise.all(calls)) expect(res.error).not.toBeNull();
+  });
+});
+
+describe('two-step sign-in', () => {
+  it('a password-only session sees and changes nothing once an authenticator is on', async () => {
+    const u = await createUser();
+    const ws = await createWorkspace(u.id);
+    const { data: factor, error } = await u.client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Phone' });
+    expect(error).toBeNull();
+    // Before it's verified, nothing changes.
+    expect((await u.client.from('workspaces').select('id').eq('id', ws.id)).data).toHaveLength(1);
+    expect((await u.client.auth.mfa.challengeAndVerify({ factorId: factor!.id, code: totp(factor!.totp.secret) })).error).toBeNull();
+    // The session that passed the second step still sees everything.
+    expect((await u.client.from('workspaces').select('id').eq('id', ws.id)).data).toHaveLength(1);
+
+    // Someone with only the password gets nothing, even calling the API directly.
+    const phished = await signIn(u.email);
+    expect((await phished.from('workspaces').select('id')).data).toEqual([]);
+    expect((await phished.from('profiles').select('id')).data).toEqual([]);
+    expect((await phished.from('workspace_members').select('user_id')).data).toEqual([]);
+    expect((await phished.rpc('workspace_status_counts', { p_workspace: ws.id, p_days: 30 })).data ?? []).toEqual([]);
+
+    // After the second step, the same session sees its data again.
+    expect((await phished.auth.mfa.challengeAndVerify({ factorId: factor!.id, code: totp(factor!.totp.secret, Date.now() + 30_000) })).error).toBeNull();
+    expect((await phished.from('workspaces').select('id')).data).toHaveLength(1);
   });
 });

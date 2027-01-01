@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { env } from '@/lib/env';
 import { buildDigestEmail, sendEmail, type AlertSignal } from '@/lib/notify';
 import { isAuthorizedCron } from '@/lib/server/cron-auth';
-import { checkProviderBalances } from '@/lib/server/provider-health';
+import { checkProviderBalances, sendUsageSummary } from '@/lib/server/provider-health';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +15,7 @@ export async function GET(request: Request) {
   if (!env.resendApiKey()) return NextResponse.json({ skipped: 'RESEND_API_KEY not set' });
   const db = createAdminClient();
   const balances = await checkProviderBalances(db).catch((err) => ({ error: (err as Error).message }));
+  await sendUsageSummary(db).catch((err) => console.error('[digest] usage summary failed', (err as Error).message));
   const now = new Date();
   const { data: workspaces } = await db.from('workspaces').select('id, name, min_score, last_digest_at').eq('email_digest', true);
   let sent = 0;

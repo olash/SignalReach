@@ -1,5 +1,6 @@
 import 'server-only';
 import { unstable_rethrow } from 'next/navigation';
+import { secondStepPending } from '@/lib/mfa';
 import { effectivePlan, planLimits } from '@/lib/plans';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -19,6 +20,8 @@ export async function currentUser() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new ActionError('You are signed out. Please sign in again.');
+  // Server actions write with the service role, so the authenticator step is checked here too.
+  if (await secondStepPending(supabase, user)) throw new ActionError('Enter the code from your authenticator app to continue.');
   return { supabase, user };
 }
 

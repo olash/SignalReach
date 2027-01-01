@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GoogleButton, safeNext } from '@/components/auth/oauth';
+import { captchaReady, Turnstile } from '@/components/auth/turnstile';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
@@ -15,29 +16,38 @@ export function LoginForm({ next, linkError, confirmed }: { next?: string; linkE
   const [error, setError] = useState<string | null>(linkError ? 'That link is invalid or has expired. Sign in again.' : null);
   const [loading, setLoading] = useState(false);
   const [magicSent, setMagicSent] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaRound, setCaptchaRound] = useState(0);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!captchaReady(captcha)) return setError('Please wait for the security check to finish.');
     setLoading(true);
     setError(null);
-    const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
+    const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken: captcha ?? undefined } });
+    // Each security-check token works once.
+    setCaptchaRound((n) => n + 1);
     if (error) {
       setError(error.message === 'Invalid login credentials' ? 'Email or password is incorrect.' : error.message);
       setLoading(false);
       return;
     }
-    router.replace(dest);
+    // People who turned on an authenticator app enter its code next.
+    const { data: aal } = await createClient().auth.mfa.getAuthenticatorAssuranceLevel();
+    router.replace(aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2' ? `/verify?next=${encodeURIComponent(dest)}` : dest);
     router.refresh();
   }
 
   async function sendMagicLink() {
     if (!email.trim()) return setError('Enter your email first.');
+    if (!captchaReady(captcha)) return setError('Please wait for the security check to finish.');
     setLoading(true);
     setError(null);
     const { error } = await createClient().auth.signInWithOtp({
       email: email.trim(),
-      options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(dest)}` },
+      options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(dest)}`, captchaToken: captcha ?? undefined },
     });
+    setCaptchaRound((n) => n + 1);
     setLoading(false);
     if (error) return setError(error.message);
     setMagicSent(true);
@@ -85,6 +95,7 @@ export function LoginForm({ next, linkError, confirmed }: { next?: string; linkE
               Your email is confirmed. Sign in to continue.
             </p>
           )}
+          <Turnstile action="login" onToken={setCaptcha} resetKey={captchaRound} />
           {error && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger">
               {error}

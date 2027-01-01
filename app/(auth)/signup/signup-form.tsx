@@ -3,8 +3,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GoogleButton, safeNext } from '@/components/auth/oauth';
+import { captchaReady, Turnstile } from '@/components/auth/turnstile';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
+import { PASSWORD_HINT, passwordProblem } from '@/lib/password';
 import { createClient } from '@/lib/supabase/client';
 
 export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: string }) {
@@ -16,10 +18,14 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [confirmSent, setConfirmSent] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaRound, setCaptchaRound] = useState(0);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (password.length < 8) return setError('Use at least 8 characters for your password.');
+    const problem = passwordProblem(password);
+    if (problem) return setError(problem);
+    if (!captchaReady(captcha)) return setError('Please wait for the security check to finish.');
     setLoading(true);
     setError(null);
     const { data, error } = await createClient().auth.signUp({
@@ -28,8 +34,11 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
       options: {
         data: { full_name: name.trim() },
         emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(dest)}`,
+        captchaToken: captcha ?? undefined,
       },
     });
+    // Each security-check token works once.
+    setCaptchaRound((n) => n + 1);
     if (error) {
       setError(error.message);
       setLoading(false);
@@ -70,9 +79,10 @@ export function SignupForm({ plan, next }: { plan?: 'pro' | 'agency'; next?: str
           <Field label="Work email" htmlFor="email">
             <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
           </Field>
-          <Field label="Password" htmlFor="password" hint="At least 8 characters.">
+          <Field label="Password" htmlFor="password" hint={PASSWORD_HINT}>
             <Input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
+          <Turnstile action="signup" onToken={setCaptcha} resetKey={captchaRound} />
           {error && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger">
               {error}

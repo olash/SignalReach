@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setModelTransport } from '@/lib/ai/gemini';
 import { nextSearchAt, runScan } from '@/lib/pipeline/scan';
 import { withFallback, type SourceAdapter, type SourcePost } from '@/lib/sources';
+import { redditScrapeCreatorsAdapter } from '@/lib/sources/reddit';
 import { SourceError } from '@/lib/sources/types';
 import { adminClient, createUser, createWorkspace } from '../helpers/db';
 
@@ -333,6 +334,67 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => (p === 'reddit' ? reddit : linkedin)) as never });
     const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).single();
     expect(usage!.searches).toBe(2);
+  });
+
+  it('answers the same search from the shared cache for the next workspace, and stops at the daily cap', async () => {
+    const db = adminClient();
+    const token = `q${Math.random().toString(36).slice(2, 8)}`;
+    const term = `invoicing software ${token}`;
+    const period = `${new Date().toISOString().slice(0, 7)}-01`;
+    const today = new Date().toISOString().slice(0, 10);
+    const spentToday = async () => Number((await db.rpc('provider_spend_since', { p_from: today })).data?.find((r) => r.provider === 'scrapecreators')?.spent ?? 0);
+    const realFetch = globalThis.fetch;
+    const calls: string[] = [];
+    vi.stubEnv('SCRAPECREATORS_API_KEY', 'test-key');
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.startsWith('https://api.scrapecreators.com/')) return realFetch(input, init);
+      calls.push(url);
+      const body = {
+        posts: [{ id: `${token}-1`, title: `Can anyone recommend ${term}?`, selftext: 'Budget $40 a month.', subreddit: 'smallbusiness', author: 'a1', created_utc: Math.floor(Date.now() / 1000) - 600, permalink: `/r/smallbusiness/comments/${token}/x/` }],
+        after: null,
+      };
+      return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+    });
+    try {
+      const scanFor = async () => {
+        const u = await createUser();
+        const ws = await createWorkspace(u.id, { platforms: ['reddit'] });
+        await db.from('keywords').insert({ workspace_id: ws.id, term });
+        const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => (p === 'reddit' ? redditScrapeCreatorsAdapter : null)) as never });
+        const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).maybeSingle();
+        const { data: stats } = await db.from('search_stats').select('credits_used').eq('workspace_id', ws.id).single();
+        return { res, searches: usage?.searches ?? 0, credits: stats?.credits_used };
+      };
+      const before = await spentToday();
+      // Two queries: titles across Reddit, and titles and bodies in the buyers' subreddits.
+      const a = await scanFor();
+      expect(calls).toHaveLength(2);
+      expect(a.searches).toBe(2);
+      expect(a.credits).toBe(2);
+      expect(a.res.inserted).toBe(1);
+      // A second business searching the same thing minutes later: no paid request, no allowance.
+      const b = await scanFor();
+      expect(calls).toHaveLength(2);
+      expect(b.searches).toBe(0);
+      expect(b.credits).toBe(0);
+      expect(b.res.inserted).toBe(1);
+      expect(await spentToday()).toBe(before + 2);
+
+      // With today's cap reached, a new search is skipped: nothing sent, nothing charged.
+      vi.stubEnv('SCRAPECREATORS_DAILY_MAX', String(await spentToday()));
+      const u = await createUser();
+      const ws = await createWorkspace(u.id, { platforms: ['reddit'] });
+      await db.from('keywords').insert({ workspace_id: ws.id, term: `bookkeeping app ${token}` });
+      const capped = await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => (p === 'reddit' ? redditScrapeCreatorsAdapter : null)) as never });
+      expect(calls).toHaveLength(2);
+      expect(capped.errors.map((e) => e.message)).toEqual(['scrapecreators reached its daily spend cap']);
+      const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).eq('period', period).maybeSingle();
+      expect(usage?.searches ?? 0).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('pauses X when SocialData is out of balance: no fallback credits, no allowance used, one email to the operator', async () => {
