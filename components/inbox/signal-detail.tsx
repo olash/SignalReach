@@ -241,7 +241,7 @@ export function SignalDetail({
 
         <section className="mx-3 mb-3 rounded-[22px] bg-subtle/70 px-4 py-5 sm:mx-5 sm:px-5" aria-label="Reply composer">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-lg font-extrabold tracking-[-0.015em]">Your reply</h3>
+            <h3 className="font-display text-lg font-extrabold tracking-[-0.015em]">{meta.outreach ? 'Your message' : 'Your reply'}</h3>
             <Segmented size="xs" value={tone} onChange={setTone} options={TONES.map((t) => ({ value: t, label: TONE_LABELS[t].label }))} />
           </div>
           <Input
@@ -275,7 +275,7 @@ export function SignalDetail({
               className="group mt-3 flex w-full flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-ink/15 bg-panel px-4 py-7 text-center transition-colors hover:border-ink hover:bg-lemon-soft"
             >
               <MagicWand className="h-6 w-6" weight="duotone" />
-              <span className="text-sm font-bold">Draft a reply</span>
+              <span className="text-sm font-bold">{meta.outreach ? 'Draft a message to the company' : 'Draft a reply'}</span>
               <span className="text-xs text-muted">
                 Written for {meta.label}, in your offer&apos;s voice. Press <Kbd>D</Kbd>
               </span>
@@ -288,7 +288,7 @@ export function SignalDetail({
             {draft && (
               <>
                 <Button size="sm" onClick={() => copy(true)} disabled={!s.url}>
-                  <Copy className="h-4 w-4" weight="bold" /> Copy &amp; open thread
+                  <Copy className="h-4 w-4" weight="bold" /> {meta.outreach ? <>Copy &amp; open {s.platform === 'jobs' ? 'listing' : 'article'}</> : <>Copy &amp; open thread</>}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => copy(false)}>
                   Copy
@@ -318,13 +318,13 @@ export function SignalDetail({
           </div>
           {copied && !['replied', 'conversation', 'won', 'lost'].includes(s.status) && (
             <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-lemon px-4 py-3 animate-slide-up">
-              <span className="text-[13px] font-semibold text-ink">Posted it? Track it in your pipeline.</span>
+              <span className="text-[13px] font-semibold text-ink">{meta.outreach ? 'Sent it?' : 'Posted it?'} Track it in your pipeline.</span>
               <Button size="xs" onClick={() => onStatus(s.id, 'replied')}>
                 <Check className="h-3.5 w-3.5" weight="bold" /> Mark replied
               </Button>
             </div>
           )}
-          <p className="mt-3 text-xs text-muted">{meta.replyGuidance.split('.')[0]}. You post it yourself, always.</p>
+          <p className="mt-3 text-xs text-muted">{meta.replyGuidance.split('.')[0]}. {meta.outreach ? 'You send it yourself, always.' : 'You post it yourself, always.'}</p>
         </section>
 
         <section className="px-5 pb-8 pt-3 sm:px-8">

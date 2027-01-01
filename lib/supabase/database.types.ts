@@ -357,7 +357,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "intent_type": "buying"|"recommendation"|"hiring"|"competitor_pain"|"question"|"other","keyword_kind": "include"|"exclude","member_role": "owner"|"admin"|"member","persona": "freelancer"|"agency"|"saas","plan_tier": "free"|"pro"|"agency","platform": "reddit"|"twitter"|"linkedin"|"hackernews"|"bluesky","scan_status": "queued"|"running"|"succeeded"|"partial"|"failed","scan_trigger": "manual"|"schedule"|"onboarding","signal_status": "new"|"saved"|"replied"|"conversation"|"won"|"lost"|"archived"
+            "intent_type": "buying"|"recommendation"|"hiring"|"competitor_pain"|"question"|"other","keyword_kind": "include"|"exclude","member_role": "owner"|"admin"|"member","persona": "freelancer"|"agency"|"saas","plan_tier": "free"|"pro"|"agency","platform": "reddit"|"twitter"|"linkedin"|"hackernews"|"bluesky"|"youtube"|"jobs"|"news","scan_status": "queued"|"running"|"succeeded"|"partial"|"failed","scan_trigger": "manual"|"schedule"|"onboarding","signal_status": "new"|"saved"|"replied"|"conversation"|"won"|"lost"|"archived"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -477,7 +477,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "intent_type": ["buying", "recommendation", "hiring", "competitor_pain", "question", "other"],"keyword_kind": ["include", "exclude"],"member_role": ["owner", "admin", "member"],"persona": ["freelancer", "agency", "saas"],"plan_tier": ["free", "pro", "agency"],"platform": ["reddit", "twitter", "linkedin", "hackernews", "bluesky"],"scan_status": ["queued", "running", "succeeded", "partial", "failed"],"scan_trigger": ["manual", "schedule", "onboarding"],"signal_status": ["new", "saved", "replied", "conversation", "won", "lost", "archived"]
+            "intent_type": ["buying", "recommendation", "hiring", "competitor_pain", "question", "other"],"keyword_kind": ["include", "exclude"],"member_role": ["owner", "admin", "member"],"persona": ["freelancer", "agency", "saas"],"plan_tier": ["free", "pro", "agency"],"platform": ["reddit", "twitter", "linkedin", "hackernews", "bluesky", "youtube", "jobs", "news"],"scan_status": ["queued", "running", "succeeded", "partial", "failed"],"scan_trigger": ["manual", "schedule", "onboarding"],"signal_status": ["new", "saved", "replied", "conversation", "won", "lost", "archived"]
           }
         }
 } as const

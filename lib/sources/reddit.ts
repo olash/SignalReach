@@ -1,6 +1,7 @@
 import { env } from '@/lib/env';
 import { parseKeyword } from '@/lib/pipeline/matching';
 import { fetchJson, num, str, toIso } from './http';
+import { LURKAPI, lurkGet } from './lurkapi';
 import { paidGet } from './paid';
 import type { Persona } from '@/lib/ai/types';
 import { bareName, hasDomain, isSingleWord, joinWithin, quote } from './queries';
@@ -285,4 +286,57 @@ export function redditNextPage(data: unknown): string | undefined {
   const d = data as { after?: unknown; data?: { after?: unknown } };
   const after = d.after ?? d.data?.after;
   return typeof after === 'string' && after ? after : undefined;
+}
+
+// ─── LurkAPI: the backup, reading the newest posts of the buyers' communities ───
+// LurkAPI's Reddit search returns 7 posts a credit without their text and ignores title: and
+// subreddit: filters, so the backup reads community feeds instead: the 25 newest posts with
+// text for 1 credit, the same as ScrapeCreators returns for them.
+
+/** Feeds the backup reads in one scan: the gig boards, then the buyers' communities. */
+const BACKUP_GIG_FEEDS = 3;
+const BACKUP_COMMUNITY_FEEDS = 4;
+
+const subName = (s: string) => s.replace(/^\/?r\//i, '').trim();
+
+/**
+ * Reddit through LurkAPI subreddit feeds. Every keyword's search asks for the same feeds, so
+ * one adapter (made per scan) reads each feed once and later searches return nothing new; the
+ * scan matches the posts against every keyword.
+ */
+export function createRedditLurkAdapter(): SourceAdapter {
+  const taken = { gig: new Set<string>(), community: new Set<string>() };
+  const claim = (kind: 'gig' | 'community', names: readonly string[], max: number) => {
+    const out: string[] = [];
+    for (const raw of names) {
+      const name = subName(raw);
+      const key = name.toLowerCase();
+      if (!/^[A-Za-z0-9_]{2,21}$/.test(name) || taken.gig.has(key) || taken.community.has(key)) continue;
+      if (taken[kind].size >= max) break;
+      taken[kind].add(key);
+      out.push(name);
+    }
+    return out;
+  };
+  return {
+    platform: 'reddit',
+    provider: LURKAPI,
+    cost: 1,
+    metered: true,
+    requests: ({ gigBoards }) => BACKUP_COMMUNITY_FEEDS + Math.min(BACKUP_GIG_FEEDS, gigBoards?.length ?? 0),
+    async search(p: SearchParams) {
+      // Claimed before any request, so searches running side by side never read a feed twice.
+      const gigs = claim('gig', p.gigBoards ?? [], BACKUP_GIG_FEEDS);
+      const communities = claim('community', p.communities ?? [], BACKUP_COMMUNITY_FEEDS);
+      const read = async (subreddit: string, via?: SourcePost['via']) => {
+        const { data } = await lurkGet<unknown>('/v1/reddit/subreddit', { subreddit, sort: 'new', trim: 'true' }, 15 * 60, p);
+        const posts = extractRedditPosts(data)
+          .map(mapRedditPost)
+          .filter((x): x is SourcePost => x !== null && (!x.postedAt || Date.parse(x.postedAt) >= p.since.getTime()));
+        return via ? posts.map((x) => ({ ...x, via })) : posts;
+      };
+      const pages = await Promise.all([...gigs.map((g) => read(g, 'gig-board')), ...communities.map((c) => read(c))]);
+      return pages.flat();
+    },
+  };
 }

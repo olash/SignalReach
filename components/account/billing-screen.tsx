@@ -117,7 +117,7 @@ export function BillingScreen({
             <CardBody className="space-y-4">
               <Meter label="AI reply drafts" used={usage.drafts} limit={limits.drafts} />
               <Meter label="Manual scans" used={usage.manualScans} limit={limits.manualScans} />
-              <Meter label="Searches on Reddit, X and LinkedIn" used={usage.searches} limit={limits.searches} />
+              <Meter label="Searches on paid sources (Reddit, X, LinkedIn, YouTube, jobs, news)" used={usage.searches} limit={limits.searches} />
               <Meter label="Workspaces" used={usage.workspaces} limit={limits.workspaces} />
             </CardBody>
           </Card>

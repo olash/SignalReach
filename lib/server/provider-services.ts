@@ -1,17 +1,25 @@
 import { SpendCapError, type ProviderServices } from '@/lib/sources/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { dailyCap, notifyProviderCap } from './provider-health';
+import { dailyCap, notifyBackupUsed, notifyProviderCap, notifyProviderProblem } from './provider-health';
 
 /**
  * The shared response cache and daily spend caps, backed by the database, for one scan. Call
  * `finish()` when the scan is done: it records cache hits and emails about any cap reached.
  */
-export function createProviderServices(db: AdminClient): ProviderServices & { finish(): Promise<void>; capped: Set<string>; hits: Map<string, number> } {
+export function createProviderServices(db: AdminClient): ProviderServices & {
+  finish(): Promise<void>;
+  capped: Set<string>;
+  hits: Map<string, number>;
+  fallbacks: { primary: string; backup: string; status?: number }[];
+} {
   const hits = new Map<string, number>();
   const capped = new Set<string>();
+  const fallbacks: { primary: string; backup: string; status?: number }[] = [];
+  const warn = (what: string) => (err: unknown) => console.error(`[scan] ${what} failed`, (err as Error).message);
   return {
     hits,
     capped,
+    fallbacks,
     cache: {
       async get(key) {
         const { data, error } = await db.rpc('source_cache_get', { p_key: key });
@@ -44,10 +52,18 @@ export function createProviderServices(db: AdminClient): ProviderServices & { fi
     onCacheHit(provider) {
       hits.set(provider, (hits.get(provider) ?? 0) + 1);
     },
+    onFallback(primary, backup, status) {
+      fallbacks.push({ primary, backup, status });
+    },
     async finish() {
       await Promise.all([
         ...[...hits].map(([provider, n]) => db.rpc('record_cache_hits', { p_provider: provider, p_hits: n })),
-        ...[...capped].map((provider) => notifyProviderCap(db, provider).catch((err) => console.error('[scan] cap warning failed', (err as Error).message))),
+        ...[...capped].map((provider) => notifyProviderCap(db, provider).catch(warn('cap warning'))),
+        // Out of balance or a refused key needs fixing even while a backup covers for it; an
+        // outage only needs knowing about. Both are emailed at most once a day.
+        ...fallbacks.map((f) =>
+          (f.status ? notifyProviderProblem(db, f.primary, f.status) : notifyBackupUsed(db, f.primary, f.backup)).catch(warn('backup warning')),
+        ),
       ]);
     },
   };

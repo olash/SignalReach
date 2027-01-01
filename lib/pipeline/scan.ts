@@ -10,9 +10,9 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { mapWithConcurrency } from '@/lib/utils';
 import { contentKeys } from './dedupe';
-import { gigMatches, isCommunityExcluded, isCompetitorAccount, isExcluded, matchTopics, normalize } from './matching';
-import { assessPost, type ScanFilterReason } from './quality';
-import { finishPlan, gigBoardsFor, rulesPlan, storedPlan, type PlanInput, type SearchPlan } from './search-plan';
+import { gigMatches, isCommunityExcluded, isCompetitorAccount, isExcluded, keywordMatches, matchTopics, normalize } from './matching';
+import { assessListing, assessPost, type ScanFilterReason } from './quality';
+import { finishPlan, gigBoardsFor, planAudience, planRoles, rulesPlan, storedPlan, type PlanInput, type SearchPlan } from './search-plan';
 
 type ScanTrigger = Database['public']['Enums']['scan_trigger'];
 
@@ -278,6 +278,8 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     // still uses every keyword's full terms.
     const searchTermsOf = uniqueSearchTerms(includes, topicOf);
     const searched = includes.filter((k) => !topicOf.get(k)?.terms.length || searchTermsOf.get(k)!.length > 0 || competitorsOf.get(k)!.length > 0);
+    const audience = planAudience(plan, offer);
+    const roles = planRoles(plan, { persona });
 
     const platforms = (ws.platforms as Platform[]).filter((p) => limits.platforms.includes(p));
     let jobs: Job[] = [];
@@ -287,7 +289,13 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         errors.push({ platform, provider: 'none', message: 'No data provider is configured for this platform' });
         continue;
       }
-      for (const keyword of searched) {
+      // A source whose one search covers every keyword (company news) runs once, under the first.
+      // One with a cap on searches a scan takes the keywords searched longest ago first.
+      const lastSearched = (k: string) => stats.get(statsKey(platform, k))?.last_searched_at ?? '';
+      const candidates = adapter.scope === 'workspace' ? searched.slice(0, 1) : adapter.maxSearchesPerScan ? [...searched].sort((a, b) => lastSearched(a).localeCompare(lastSearched(b))) : searched;
+      let taken = 0;
+      for (const keyword of candidates) {
+        if (adapter.maxSearchesPerScan && taken >= adapter.maxSearchesPerScan) break;
         const st = stats.get(statsKey(platform, keyword));
         // Credits are only saved where searches cost something; free sources always run.
         const waiting = st?.next_search_at && new Date(st.next_search_at).getTime() - now.getTime() > SKIP_SLACK_MS;
@@ -304,6 +312,7 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
         if (adapter.minLookbackMs) since = new Date(Math.max(oldest, Math.min(since.getTime(), now.getTime() - adapter.minLookbackMs)));
         const cost = (adapter.cost ?? 0) * (adapter.requests?.({ deep, persona }) ?? 1);
         jobs.push({ platform, adapter, keyword, since, deep, round: st?.searches ?? 0, cost, meter: { requests: 0 }, ok: false, returned: 0, kept: 0, useful: 0 });
+        taken++;
       }
       // Service businesses also read the newest "[Hiring]" posts of gig boards, once a scan,
       // with the first Reddit search that runs.
@@ -354,8 +363,16 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
     // of results): null when it could be a lead, otherwise why not.
     type Match = NonNullable<ReturnType<typeof matchTopics>>;
     const screen = (p: SourcePost): { reason: ScanFilterReason } | { match: Match } => {
+      if (PLATFORM_META[p.platform].outreach) return screenListing(p);
       const text = `${p.title ?? ''}\n${p.content}`;
       let match = text.trim().length < 15 ? null : matchTopics(text, plan.topics, plan.competitors);
+      // A comment can be about the video without naming its subject ("which of these is best
+      // for a team of 5?"): it matches through the video, and any request in it counts.
+      let throughContext = false;
+      if (p.context && (!match || (match.keywords.length === 0 && match.competitors.length === 0)) && p.content.trim().length >= 15) {
+        match = matchTopics(p.context, plan.topics, plan.competitors);
+        throughContext = true;
+      }
       // A gig-board request names what it needs in its own words ("logo for my bakery").
       if (match && p.via === 'gig-board' && match.keywords.length === 0 && match.competitors.length === 0) match = gigMatches(text, plan.topics);
       if (!match || (match.keywords.length === 0 && match.competitors.length === 0)) return { reason: 'no_match' };
@@ -363,8 +380,28 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
       if (isCompetitorAccount(p.authorHandle, p.authorName, plan.competitors)) return { reason: 'seller' };
       const verdict = assessPost(
         { title: p.title, content: p.content, community: p.community, hasLink: p.hasLink },
-        { competitors: match.competitors, subjectStems: match.stems, persona },
+        { competitors: match.competitors, subjectStems: throughContext ? undefined : match.stems, persona },
       );
+      return verdict.keep ? { match } : { reason: verdict.reason };
+    };
+    // Job listings must be for the work the business does; news must be about a company at a
+    // moment it needs help. Neither is a request, so the buyer checks don't apply.
+    const screenListing = (p: SourcePost): { reason: ScanFilterReason } | { match: Match } => {
+      const text = `${p.title ?? ''}\n${p.content}`;
+      if (isExcluded(text, excludes) || isCommunityExcluded(p.community, ws.excluded_communities)) return { reason: 'excluded' };
+      if (isCompetitorAccount(p.authorHandle, p.authorName, plan.competitors)) return { reason: 'seller' };
+      let match: Match;
+      if (p.platform === 'jobs') {
+        // The role is in the title; descriptions name every skill under the sun. Searches are by
+        // role, so a listing matches a role, or failing that a keyword's terms.
+        const role = roles.find((r) => keywordMatches(p.title ?? '', r));
+        match = role ? { keywords: [role], competitors: [], stems: [] } : matchTopics(p.title ?? '', plan.topics, []);
+        if (match.keywords.length === 0) return { reason: 'no_match' };
+      } else {
+        const found = audience.filter((a) => normalize(text).includes(normalize(a)));
+        match = { keywords: found.length ? found : ['company news'], competitors: [], stems: [] };
+      }
+      const verdict = assessListing({ platform: p.platform === 'jobs' ? 'jobs' : 'news', title: p.title, authorName: p.authorName, persona });
       return verdict.keep ? { match } : { reason: verdict.reason };
     };
     // Another page is worth paying for only if this one had a post that could be a lead.
@@ -390,6 +427,9 @@ export async function runScan(db: AdminClient, workspaceId: string, opts: ScanOp
           limit: opts.perQueryLimit ?? 25,
           exclude: excludes,
           gigBoards: job.gigBoards,
+          audience,
+          roles,
+          location: ws.service_area,
           meter: job.meter,
           worthMore,
           services,

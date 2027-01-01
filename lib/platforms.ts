@@ -1,4 +1,4 @@
-export const PLATFORMS = ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'] as const;
+export const PLATFORMS = ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky', 'youtube', 'jobs', 'news'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export interface PlatformMeta {
@@ -13,6 +13,15 @@ export interface PlatformMeta {
   beta?: boolean;
   /** No data provider yet. Marketing copy and the pricing table say "coming soon". */
   comingSoon?: boolean;
+  /**
+   * A company to contact, not a conversation to join (job listings, company news): the draft is
+   * a short outreach note, and these items skip the checks for buyer requests.
+   */
+  outreach?: boolean;
+  /** One line for the platform toggles: what this source finds. */
+  blurb?: string;
+  /** Off for new workspaces until turned on: a search here costs more credits than elsewhere. */
+  optIn?: boolean;
 }
 
 export const PLATFORM_META: Record<Platform, PlatformMeta> = {
@@ -62,6 +71,49 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
     color: '#1185FE',
     replyLimit: 290,
     replyGuidance: 'Bluesky reply. Under 290 characters, conversational, no hashtags.',
+  },
+  youtube: {
+    id: 'youtube',
+    label: 'YouTube',
+    short: 'YouTube',
+    color: '#FF0000',
+    replyLimit: 500,
+    replyGuidance:
+      'YouTube comment reply. Friendly and brief, 1–3 sentences, answer their question first, no links, no hashtags. ' +
+      'If you mention your own product or service, say it is yours.',
+    blurb: 'Questions and requests in the comments of popular videos in your niche.',
+    optIn: true,
+    beta: true,
+  },
+  jobs: {
+    id: 'jobs',
+    label: 'Hiring signals',
+    short: 'Jobs',
+    color: '#0E7490',
+    replyLimit: 900,
+    replyGuidance:
+      'A short outreach note to the company (email or LinkedIn message), not a public reply. 60–120 words. ' +
+      'Name the role they posted, say in one sentence how you could help (as a contractor, or to cover the work until the hire starts), ' +
+      'and suggest a short call. No flattery, no links.',
+    blurb: 'Companies on LinkedIn Jobs hiring for the work you do: contract roles first.',
+    outreach: true,
+    optIn: true,
+    beta: true,
+  },
+  news: {
+    id: 'news',
+    label: 'Company news',
+    short: 'News',
+    color: '#7C3AED',
+    replyLimit: 900,
+    replyGuidance:
+      'A short outreach note to the company (email or LinkedIn message), prompted by the news. 60–120 words. ' +
+      'Mention the news in one specific sentence without gushing, connect it to one way you help companies at that moment, ' +
+      'and suggest a short call. No links.',
+    blurb: 'Funding rounds and launches at the kind of company that buys from you.',
+    outreach: true,
+    optIn: true,
+    beta: true,
   },
 };
 

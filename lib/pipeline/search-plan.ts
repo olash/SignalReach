@@ -31,6 +31,16 @@ export interface SearchPlan {
   competitors: string[];
   /** Subreddits (without "r/") where these buyers post requests. */
   subreddits: string[];
+  /**
+   * The kind of company that buys, as news headlines name it ("fintech", "restaurant"), for
+   * company news. Plans made before it existed have none: see planAudience.
+   */
+  audience?: string[];
+  /**
+   * Job titles a company posts when it needs this business ("Brand Designer", "Account
+   * Executive"), for hiring signals. Plans made before it existed have none: see planRoles.
+   */
+  roles?: string[];
 }
 
 export interface PlanInput {
@@ -48,10 +58,30 @@ export interface RawPlan {
   topics?: { keyword?: string; terms?: unknown }[];
   competitors?: unknown;
   subreddits?: unknown;
+  audience?: unknown;
+  roles?: unknown;
 }
 
 const MAX_TERMS = 4;
 const MAX_SUBREDDITS = 8;
+const MAX_AUDIENCE = 3;
+
+/**
+ * Kinds of company news headlines name ("fintech startup raises…", "restaurant group opens…"),
+ * looked for in the ideal customer when the AI gave none. Longest first, so "health tech" wins
+ * over "health".
+ */
+const SECTORS = [
+  'real estate', 'health tech', 'law firm', 'e-commerce', 'ecommerce', 'fintech', 'edtech', 'healthtech', 'proptech',
+  'insurtech', 'biotech', 'saas', 'startup', 'nonprofit', 'restaurant', 'hospitality', 'retail', 'logistics',
+  'manufacturing', 'construction', 'dental', 'clinic', 'fitness', 'beauty', 'fashion', 'marketplace', 'crypto',
+  'gaming', 'b2b',
+];
+const MAX_ROLES = 4;
+/** A job title ends in one of these: "product designer", "web developer", "account executive". */
+const ROLE_NOUN = /\b(?:designers?|developers?|engineers?|writers?|copywriters?|editors?|marketers?|strategists?|consultants?|illustrators?|animators?|photographers?|videographers?|accountants?|bookkeepers?|analysts?|architects?|assistants?|specialists?|coach(?:es)?|translators?|producers?|artists?|executives?|representatives?|reps?|managers?)$/;
+/** Words that describe how someone works, not the job: dropped from a role. */
+const ROLE_NOISE = /\b(?:freelance|freelancer|remote|contract|contractor|part[- ]time|full[- ]time|senior|junior|lead|expert|experienced|affordable|professional|good|best|a|an|the)\b/g;
 
 /** Where buyers of each kind of business ask for things, when nothing better is known. */
 const DEFAULT_SUBREDDITS: Record<Persona, string[]> = {
@@ -171,11 +201,56 @@ function isCompetitorTerm(term: string, competitors: readonly string[]): boolean
   });
 }
 
+/** 1–3 plain words for a kind of company: "fintech", "SaaS company", "restaurant group". */
+function cleanAudience(term: unknown): string | null {
+  if (typeof term !== 'string') return null;
+  const t = term.replace(/["“”()[\]{}<>:]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t.length < 2 || t.length > 30 || t.split(' ').length > 3) return null;
+  return t;
+}
+
+/** Sectors the ideal customer or offer names, for company news. Startups when none are named. */
+export function rulesAudience(input: Pick<PlanInput, 'idealCustomer' | 'offerSummary'>): string[] {
+  const text = ` ${`${input.idealCustomer ?? ''} ${input.offerSummary ?? ''}`.toLowerCase().replace(/[^a-z0-9-]+/g, ' ')} `;
+  const found: string[] = [];
+  for (const s of SECTORS) {
+    if (found.length >= MAX_AUDIENCE) break;
+    const forms = [s, `${s}s`, s.replace('-', ' ')];
+    if (forms.some((f) => text.includes(` ${f} `)) && !found.some((f) => f.includes(s) || s.includes(f))) found.push(s);
+  }
+  return found.length ? found : ['startup'];
+}
+
+/** A plain job title: "product designer", not "Senior Freelance Product Designer (Remote)". */
+function cleanRole(term: unknown): string | null {
+  if (typeof term !== 'string') return null;
+  const t = normalize(term.replace(/\(.*?\)/g, ' ')).replace(ROLE_NOISE, ' ').replace(/\s+/g, ' ').trim();
+  if (t.length < 3 || t.length > 40 || t.split(' ').length > 4) return null;
+  return t;
+}
+
+/** Roles from the keywords' terms that are job titles ("website developer"); none for software. */
+export function rulesRoles(input: Pick<PlanInput, 'persona'>, topics: readonly { terms: readonly string[] }[]): string[] {
+  if (input.persona === 'saas') return [];
+  const found = topics.flatMap((t) => t.terms).map(cleanRole).filter((r): r is string => !!r && ROLE_NOUN.test(r) && !/\bmanagers?$/.test(r));
+  return uniq(found, MAX_ROLES);
+}
+
+/** The plan's roles, or ones from the rules for plans made before plans had them. */
+export function planRoles(plan: Pick<SearchPlan, 'roles' | 'topics'>, input: Pick<PlanInput, 'persona'>): string[] {
+  return plan.roles?.length ? plan.roles : rulesRoles(input, plan.topics);
+}
+
+/** The plan's audience, or one from the rules for plans made before plans had one. */
+export function planAudience(plan: Pick<SearchPlan, 'audience'>, input: Pick<PlanInput, 'idealCustomer' | 'offerSummary'>): string[] {
+  return plan.audience?.length ? plan.audience : rulesAudience(input);
+}
+
 /** A plan made without AI: each keyword's subject, competitor names, and stock communities. */
 export function rulesPlan(input: PlanInput, now = new Date()): SearchPlan {
   // Buyers of a service don't name rival agencies or freelancers, so only software has competitors.
   const competitors = input.persona === 'saas' ? uniq((input.competitors ?? []).map(cleanCompetitor), 8) : [];
-  return {
+  const plan: SearchPlan = {
     v: PLAN_VERSION,
     key: planKey(input),
     source: 'rules',
@@ -186,7 +261,9 @@ export function rulesPlan(input: PlanInput, now = new Date()): SearchPlan {
     }),
     competitors,
     subreddits: DEFAULT_SUBREDDITS[input.persona],
+    audience: rulesAudience(input),
   };
+  return { ...plan, roles: rulesRoles(input, plan.topics) };
 }
 
 /** Cleans what the AI returned and fills any gaps from the rules plan. */
@@ -206,7 +283,11 @@ export function finishPlan(raw: RawPlan | null | undefined, input: PlanInput, no
   const subs = Array.isArray(raw.subreddits) ? raw.subreddits.map(cleanSubreddit) : [];
   const subreddits = uniq([...subs, ...rules.subreddits], MAX_SUBREDDITS);
   const usedAi = topics.some((t, i) => t.terms.length > rules.topics[i].terms.length) || subs.some(Boolean);
-  return { v: PLAN_VERSION, key: rules.key, source: usedAi ? 'ai' : 'rules', builtAt: rules.builtAt, topics, competitors, subreddits };
+  const aiAudience = Array.isArray(raw.audience) ? uniq(raw.audience.map(cleanAudience), MAX_AUDIENCE) : [];
+  const audience = aiAudience.length ? aiAudience : rules.audience;
+  const aiRoles = Array.isArray(raw.roles) ? uniq(raw.roles.map(cleanRole), MAX_ROLES) : [];
+  const roles = aiRoles.length ? aiRoles : rulesRoles(input, topics);
+  return { v: PLAN_VERSION, key: rules.key, source: usedAi ? 'ai' : 'rules', builtAt: rules.builtAt, topics, competitors, subreddits, audience, roles };
 }
 
 /**

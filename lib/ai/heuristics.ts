@@ -1,3 +1,4 @@
+import { NOT_PERMANENT } from '@/lib/pipeline/quality';
 import { PLATFORM_META, type Platform } from '@/lib/platforms';
 import { finalizeDraft } from './prompts';
 import type { Intent, OfferExtraction, OfferProfile, PostToScore, ScoreResult, Tone } from './types';
@@ -50,6 +51,7 @@ export function offerTerms(offer: OfferProfile): Set<string> {
  * are invented around the keyword) only the intent rules apply.
  */
 export function heuristicScore(post: PostToScore, offer?: OfferProfile): ScoreResult {
+  if (PLATFORM_META[post.platform].outreach) return listingScore(post, offer);
   const text = `${post.title ?? ''}\n${post.content}`;
   let score = 22;
   const intents = new Map<Intent, number>();
@@ -89,6 +91,25 @@ export function heuristicScore(post: PostToScore, offer?: OfferProfile): ScoreRe
           ? 'On-topic discussion without a clear need yet.'
           : 'Mentions the topic only in passing.';
   return { id: post.id, score, intent, reason };
+}
+
+/**
+ * Job listings and company news: no one is asking, so fit is all there is. A contract role in
+ * the business's field scores highest; news is worth a look, not a reply.
+ */
+function listingScore(post: PostToScore, offer?: OfferProfile): ScoreResult {
+  const text = `${post.title ?? ''}\n${post.content}`;
+  const terms = offer ? offerTerms(offer) : null;
+  const overlap = terms && terms.size >= 3 ? [...terms].filter((t) => new Set(words(text)).has(t)).length : 1;
+  if (post.platform === 'jobs') {
+    const contract = NOT_PERMANENT.test(post.title ?? '');
+    const base = offer?.persona === 'saas' ? 35 : offer?.persona === 'agency' ? 62 : contract ? 76 : 50;
+    const score = overlap === 0 ? Math.min(base, 40) : base + (contract && offer?.persona !== 'freelancer' ? 8 : 0);
+    const reason = contract ? 'Hiring on contract for work you do.' : 'Hiring for work you do: they may take outside help while they hire.';
+    return { id: post.id, score, intent: 'hiring', reason: overlap === 0 ? 'A role outside what you offer.' : reason };
+  }
+  const score = overlap === 0 ? 30 : 55;
+  return { id: post.id, score, intent: 'other', reason: 'A company at a moment it may need help: new funding, a launch or an expansion.' };
 }
 
 /** "I design onboarding flows for SaaS" from the offer summary, falling back to the name. */
@@ -131,6 +152,7 @@ export function heuristicDraft(opts: {
           const we = /^we\b/.test(line);
           return `Full disclosure, ${line}, so ${we ? "we're" : "I'm"} happy to share how ${we ? 'we' : 'I'}'d approach it, no strings attached.`;
         })();
+  if (PLATFORM_META[opts.platform].outreach) return outreachDraft(opts);
   const close = 'What does your current setup look like?';
   const opener = openers[(opts.variant ?? 0) % openers.length];
   let text = `${opener} ${helpByTone[opts.tone]} ${disclosure} ${close}`;
@@ -138,6 +160,24 @@ export function heuristicDraft(opts: {
   if (text.length > PLATFORM_META[opts.platform].replyLimit) {
     text = `${opener} ${disclosure} ${close}`;
   }
+  return finalizeDraft(text, opts.platform);
+}
+
+/** A short note to a company about its job listing or its news. */
+function outreachDraft(opts: Parameters<typeof heuristicDraft>[0]): string {
+  const company = opts.post.authorName?.trim();
+  const line = opts.offer.persona === 'saas' ? `I built ${opts.offer.productName || 'a tool for this'}` : serviceLine(opts.offer);
+  const we = /^we\b/.test(line);
+  const seen =
+    opts.platform === 'jobs'
+      ? `Hi${company ? ` ${company} team` : ''}, I saw the role you posted.`
+      : `Hi${company ? ` ${company} team` : ''}, I saw the news.`;
+  const offer =
+    opts.platform === 'jobs'
+      ? `${line}, and ${we ? 'we' : 'I'} could take on the work on a contract basis, or cover it until the hire starts.`
+      : `${line}, and teams at this stage often need help with exactly that.`;
+  let text = `${seen} ${offer} Would a 15-minute call next week be useful?`;
+  if (opts.signature) text += `\n${opts.signature}`;
   return finalizeDraft(text, opts.platform);
 }
 

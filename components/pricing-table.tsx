@@ -13,6 +13,12 @@ function platformsLabel(plan: PlanTier): string {
   return soon.length ? `${live.join(', ')} · ${soon.join(', ')} coming soon` : live.join(', ');
 }
 
+/** The plan's sources that use searches: all but Hacker News and Bluesky, which are free. */
+function paidSourcesLabel(plan: PlanTier): string {
+  const names = PLANS[plan].platforms.filter((x) => x !== 'hackernews' && x !== 'bluesky').map((x) => PLATFORM_META[x].short);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+}
+
 export function planFeatures(plan: PlanTier): { label: string; included: boolean }[] {
   const p = PLANS[plan];
   return [
@@ -25,7 +31,7 @@ export function planFeatures(plan: PlanTier): { label: string; included: boolean
         : { label: `Automatic scans ${describeInterval(p.scanIntervalMinutes)} (switch on in Settings), plus Scan now any time`, included: true },
     { label: `${p.draftsPerMonth.toLocaleString()} AI reply drafts / month`, included: true },
     { label: platformsLabel(plan), included: true },
-    { label: `${p.searchesPerMonth.toLocaleString('en-US')} searches / month on Reddit, X and LinkedIn`, included: true },
+    { label: `${p.searchesPerMonth.toLocaleString('en-US')} searches / month on ${paidSourcesLabel(plan)}`, included: true },
     { label: 'Instant Slack & Discord alerts', included: p.alerts },
     { label: p.seats > 1 ? `${p.seats} team seats` : 'Team seats', included: p.seats > 1 },
   ];

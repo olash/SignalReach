@@ -11,13 +11,24 @@ import type { AdminClient } from '@/lib/supabase/admin';
 // email is set up sends a one-off "warnings are set up" email with the current balances.
 
 type Db = AdminClient;
-export type PaidProvider = 'scrapecreators' | 'socialdata';
+export type PaidProvider = 'scrapecreators' | 'socialdata' | 'lurkapi';
 
-const PROVIDERS: Record<PaidProvider, { name: string; platforms: string; topUp: string; floor: number; perScan: number; unit: 'credits' | 'usd' }> = {
+const PROVIDERS: Record<PaidProvider, { name: string; platforms: string; topUp: string; floor: number; perScan: number; unit: 'credits' | 'usd'; dailyMaxEnv: string }> = {
   // A scan used about 13 ScrapeCreators credits and $0.03 of SocialData in production.
-  scrapecreators: { name: 'ScrapeCreators', platforms: 'Reddit and LinkedIn', topUp: 'https://scrapecreators.com', floor: 200, perScan: 13, unit: 'credits' },
-  socialdata: { name: 'SocialData', platforms: 'X', topUp: 'https://socialdata.tools', floor: 2, perScan: 0.03, unit: 'usd' },
+  scrapecreators: { name: 'ScrapeCreators', platforms: 'Reddit and LinkedIn', topUp: 'https://scrapecreators.com', floor: 200, perScan: 13, unit: 'credits', dailyMaxEnv: 'SCRAPECREATORS_DAILY_MAX' },
+  socialdata: { name: 'SocialData', platforms: 'X', topUp: 'https://socialdata.tools', floor: 2, perScan: 0.03, unit: 'usd', dailyMaxEnv: 'SOCIALDATA_DAILY_MAX' },
+  // YouTube (up to 3 credits a keyword), hiring signals (1–3 a keyword) and company news (1 a scan).
+  lurkapi: { name: 'LurkAPI', platforms: 'YouTube, hiring signals and company news', topUp: 'https://lurkapi.com', floor: 30, perScan: 10, unit: 'credits', dailyMaxEnv: 'LURKAPI_DAILY_MAX' },
 };
+
+/**
+ * The platforms that stop when `provider` refuses the account. Reddit keeps going on its
+ * LurkAPI backup while ScrapeCreators is out, so only LinkedIn stops.
+ */
+function pausedPlatforms(provider: PaidProvider): string {
+  if (provider === 'scrapecreators' && env.lurkApiKey()) return 'LinkedIn';
+  return PROVIDERS[provider].platforms;
+}
 
 export interface ProviderBalance {
   provider: PaidProvider;
@@ -49,6 +60,14 @@ export async function readBalances(): Promise<{ balances: ProviderBalance[]; err
         headers: { authorization: `Bearer ${sdKey}`, accept: 'application/json' },
         retries: 1,
       }).then((d) => balance('socialdata', Number(d.balance_usd))),
+    );
+  }
+  const lurkKey = env.lurkApiKey();
+  if (lurkKey) {
+    reads.push(
+      fetchJson<{ credits_remaining?: number }>('https://api.lurkapi.com/v1/account/credit-balance', { provider: 'lurkapi', headers: { 'x-api-key': lurkKey }, retries: 1 }).then((d) =>
+        balance('lurkapi', Number(d.credits_remaining)),
+      ),
     );
   }
   const settled = await Promise.allSettled(reads);
@@ -85,7 +104,7 @@ async function send(db: Db, keys: string[], to: string, subject: string, html: s
   return false;
 }
 
-const wrap = (body: string) => `<div style="font:14px/1.6 system-ui;color:#111827;max-width:560px">${body}<p style="color:#6b7280;font-size:12px;margin-top:24px">Sent by SignalReach to its operator. Thresholds: ScrapeCreators under ${PROVIDERS.scrapecreators.floor} credits, SocialData under $${PROVIDERS.socialdata.floor}.</p></div>`;
+const wrap = (body: string) => `<div style="font:14px/1.6 system-ui;color:#111827;max-width:560px">${body}<p style="color:#6b7280;font-size:12px;margin-top:24px">Sent by SignalReach to its operator. Thresholds: ScrapeCreators under ${PROVIDERS.scrapecreators.floor} credits, SocialData under $${PROVIDERS.socialdata.floor}, LurkAPI under ${PROVIDERS.lurkapi.floor} credits.</p></div>`;
 
 const balanceList = (balances: ProviderBalance[]) =>
   `<ul>${balances
@@ -134,10 +153,11 @@ export async function checkProviderBalances(db: Db): Promise<BalanceCheck> {
   return { balances: summary, emailed: ok ? 'low' : null, errors };
 }
 
-/** Daily ceilings on paid requests per provider (SCRAPECREATORS_DAILY_MAX, SOCIALDATA_DAILY_MAX). */
+/** Daily ceilings on paid requests per provider (SCRAPECREATORS_DAILY_MAX, SOCIALDATA_DAILY_MAX, LURKAPI_DAILY_MAX). */
 export function dailyCap(provider: string): number | null {
   if (provider === 'scrapecreators') return env.scrapeCreatorsDailyMax();
   if (provider === 'socialdata') return env.socialDataDailyMax();
+  if (provider === 'lurkapi') return env.lurkApiDailyMax();
   return null;
 }
 
@@ -150,7 +170,7 @@ export async function notifyProviderCap(db: Db, provider: string): Promise<boole
   if (!(await claim(db, key, '20 hours'))) return false;
   const p = PROVIDERS[provider as PaidProvider];
   const cap = dailyCap(provider) ?? 0;
-  const envName = provider === 'socialdata' ? 'SOCIALDATA_DAILY_MAX' : 'SCRAPECREATORS_DAILY_MAX';
+  const envName = p.dailyMaxEnv;
   return send(
     db,
     [key],
@@ -168,6 +188,8 @@ export async function notifyProviderProblem(db: Db, provider: string, status: nu
   const to = env.opsAlertEmail();
   if (!to) return false;
   const p = PROVIDERS[provider as PaidProvider];
+  const paused = pausedPlatforms(provider as PaidProvider);
+  const backupNote = paused !== p.platforms ? ' Reddit searches use the LurkAPI backup meanwhile: it reads the newest posts of the buyers’ communities.' : '';
   const reason = status === 402 ? 'balance' : 'key';
   const key = `problem:${provider}:${reason}`;
   if (!(await claim(db, key, '24 hours'))) return false;
@@ -180,8 +202,30 @@ export async function notifyProviderProblem(db: Db, provider: string, status: nu
     db,
     [key],
     to,
-    `SignalReach: ${p.name} ${what} — ${p.platforms} searches are paused`,
-    wrap(`<p><b>${p.name} ${what}</b>, so scans are skipping ${p.platforms} searches. Users' searches on it aren't counted against their allowance, and no other provider is charged instead.</p><p>${fix}</p>`),
+    `SignalReach: ${p.name} ${what} — ${paused} searches are paused`,
+    wrap(
+      `<p><b>${p.name} ${what}</b>, so scans are skipping ${paused} searches. Users' searches on it aren't counted against their allowance${backupNote ? '.' : ', and no other provider is charged instead.'}${backupNote}</p><p>${fix}</p>`,
+    ),
+  );
+}
+
+/** A scan found `primary` down and used `backup` for the rest of it. Emails at most daily. */
+export async function notifyBackupUsed(db: Db, primary: string, backup: string): Promise<boolean> {
+  if (!(primary in PROVIDERS) || !env.resendApiKey()) return false;
+  const to = env.opsAlertEmail();
+  if (!to) return false;
+  const key = `backup:${primary}`;
+  if (!(await claim(db, key, '24 hours'))) return false;
+  const p = PROVIDERS[primary as PaidProvider];
+  const b = PROVIDERS[backup as PaidProvider]?.name ?? backup;
+  return send(
+    db,
+    [key],
+    to,
+    `SignalReach: ${p.name} was down — scans used ${b} instead`,
+    wrap(
+      `<p>A scan couldn't reach <b>${p.name}</b> after retrying (server errors or timeouts), so it used <b>${b}</b>, the backup, for the rest of that scan. Each new scan tries ${p.name} first again, so nothing needs doing unless this keeps happening.</p><p>The backup is charged only while ${p.name} is down.</p>`,
+    ),
   );
 }
 

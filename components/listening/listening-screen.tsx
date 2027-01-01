@@ -299,7 +299,11 @@ export function ListeningScreen({
                         {PLATFORM_META[p].label}
                         {PLATFORM_META[p].beta && <Badge tone="lilac">beta</Badge>}
                       </p>
-                      {(locked || unavailable) && <p className="text-xs text-muted">{unavailable ? 'Not connected yet' : 'Pro and Agency'}</p>}
+                      {locked || unavailable ? (
+                        <p className="text-xs text-muted">{unavailable ? 'Not connected yet' : 'Pro and Agency'}</p>
+                      ) : (
+                        PLATFORM_META[p].blurb && <p className="text-xs text-muted">{PLATFORM_META[p].blurb}</p>
+                      )}
                     </div>
                     {locked && !unavailable ? (
                       <Link href="/app/billing" aria-label="Upgrade to unlock" className="rounded-full p-1.5 hover:bg-ink/[0.06]">
@@ -329,7 +333,9 @@ export function ListeningScreen({
                 value={searchesUsed === null ? `${limits.searches.toLocaleString('en-US')} a month` : `${searchesUsed.toLocaleString('en-US')} / ${limits.searches.toLocaleString('en-US')}`}
               />
               <p className="text-xs text-muted" data-testid="search-allowance">
-                One search is one keyword on Reddit, X or LinkedIn, so a scan uses {includes.length} × the ones you have on. Hacker News and Bluesky are free and unlimited.
+                One search is one page of results on a paid source: Reddit, X, LinkedIn, YouTube, hiring signals or company news. A keyword usually
+                takes one or two on each ({includes.length} keywords here), YouTube up to three, and company news one a scan. Hacker News and Bluesky
+                are free and unlimited.
               </p>
             </CardBody>
           </Card>

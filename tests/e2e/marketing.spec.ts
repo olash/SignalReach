@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('landing page explains the product and links to signup', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find buyers who are already asking for you');
-  for (const name of ['Reddit', 'X (Twitter)', 'LinkedIn', 'Hacker News', 'Bluesky']) {
+  for (const name of ['Reddit', 'X (Twitter)', 'LinkedIn', 'Hacker News', 'Bluesky', 'YouTube', 'Hiring signals', 'Company news']) {
     await expect(page.locator('#platforms')).toContainText(name);
   }
   await page.getByRole('link', { name: 'Start free' }).first().click();

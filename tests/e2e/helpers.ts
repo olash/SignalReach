@@ -36,6 +36,15 @@ export async function onboard(page: Page, opts: { persona?: RegExp; name?: strin
   return { workspaceUrl };
 }
 
+/** Puts an account on a paid plan, as a billing webhook would, straight in the local test database. */
+export async function setPlan(email: string, plan: 'free' | 'pro' | 'agency') {
+  if (!process.env.SUPABASE_SECRET_KEY) process.loadEnvFile('.env.test');
+  const { adminClient } = await import('../helpers/db');
+  const admin = adminClient();
+  const { data, error } = await admin.from('profiles').update({ plan, plan_status: 'active' }).eq('email', email).select('id');
+  if (error || !data?.length) throw error ?? new Error(`no profile for ${email}`);
+}
+
 export async function waitForSignals(page: Page) {
   await expect(page.locator('[data-signal-id]').first()).toBeVisible({ timeout: 30_000 });
 }

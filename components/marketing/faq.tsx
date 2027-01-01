@@ -3,7 +3,7 @@ import { automaticScans } from '@/lib/plans';
 const ITEMS = [
   {
     q: 'Where does SignalReach look?',
-    a: 'Reddit, X (Twitter, beta), LinkedIn (beta), Hacker News and Bluesky, on every plan. Each plan includes a monthly number of searches on Reddit, X and LinkedIn; Hacker News and Bluesky are unlimited. Before anything reaches the AI, SignalReach drops sellers, job ads, articles and posts that aren\'t asking for anything. ' + (automaticScans() ? 'On Free, scans run automatically every 3 days. On Pro and Agency, switch on daily automatic scans in Settings. On any plan you can run a scan whenever you like from the Listening page.' : 'You run a scan whenever you like from the Listening page.'),
+    a: 'Reddit, X (Twitter, beta), LinkedIn (beta), Hacker News, Bluesky and YouTube comments (beta), on every plan. Pro and Agency add hiring signals (companies on LinkedIn Jobs hiring for the work you do, contract roles first) and company news (funding rounds and launches at the kind of company that buys from you), both in beta. Each plan includes a monthly number of searches on the paid sources; Hacker News and Bluesky are unlimited. Before anything reaches the AI, SignalReach drops sellers, job ads, articles and posts that aren\'t asking for anything. ' + (automaticScans() ? 'On Free, scans run automatically every 3 days. On Pro and Agency, switch on daily automatic scans in Settings. On any plan you can run a scan whenever you like from the Listening page.' : 'You run a scan whenever you like from the Listening page.'),
   },
   {
     q: 'Does it post for me?',

@@ -23,7 +23,7 @@
 import { config } from 'dotenv';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 config({ path: '.env.test', quiet: true });
@@ -41,7 +41,7 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(process.env.NEXT_PUBLIC_SUPABASE_
 }
 
 // ─── Record / replay every provider call ────────────────────────────────────
-const RECORDED = /^https:\/\/(api\.scrapecreators\.com|api\.socialdata\.tools|hn\.algolia\.com|bsky\.social|generativelanguage\.googleapis\.com)\//;
+const RECORDED = /^https:\/\/(api\.scrapecreators\.com|api\.socialdata\.tools|api\.lurkapi\.com|hn\.algolia\.com|bsky\.social|generativelanguage\.googleapis\.com)\//;
 /** Model calls are cheap and their batches vary run to run, so replay still makes them. */
 const LIVE_IN_REPLAY = /^https:\/\/generativelanguage\.googleapis\.com\//;
 /** Time filters change every run; round them to the day so a replay the same day finds its recording. */
@@ -51,10 +51,12 @@ function cacheUrl(url: string): string {
     .replace(/(since=)(\d{4}-\d{2}-\d{2})T[^&]*/g, '$1$2');
 }
 const realFetch = globalThis.fetch;
-const spend = { scrapecreators: 0, socialdataTweets: 0, requests: {} as Record<string, number>, replayed: 0, missing: 0 };
+const spend = { scrapecreators: 0, lurkapi: 0, socialdataTweets: 0, requests: {} as Record<string, number>, replayed: 0, missing: 0 };
 /** Every paid request the pipeline asked for, recorded or not: what the code would spend. */
-const PAID = /^https:\/\/(api\.scrapecreators\.com|api\.socialdata\.tools)\//;
+const PAID = /^https:\/\/(api\.scrapecreators\.com|api\.socialdata\.tools|api\.lurkapi\.com)\//;
 const calls: Record<string, number> = {};
+/** The profile and pass being scanned, for EVAL_LOG_URLS. */
+let currentPass = '';
 /**
  * EVAL_COLD_CACHE=1 empties the shared response cache before each pass, so a pass run seconds
  * after another (EVAL_LATER) doesn't reuse answers a real next-day scan would have to pay for.
@@ -64,13 +66,31 @@ function clearSharedCache() {
   execFileSync('psql', ['postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-qc', 'truncate private.source_cache']);
 }
 
+/**
+ * EVAL_REDDIT_VIA=lurkapi sends the Reddit searches to LurkAPI instead, with the same query and
+ * parameters, to compare the two on identical searches. LurkAPI's key is added by the network
+ * proxy. Its search results carry titles but no post text.
+ */
+const REDDIT_VIA_LURK = process.env.EVAL_REDDIT_VIA === 'lurkapi';
 globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  let url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (REDDIT_VIA_LURK && url.startsWith('https://api.scrapecreators.com/v1/reddit/search?')) {
+    url = url.replace('https://api.scrapecreators.com/', 'https://api.lurkapi.com/');
+    input = url;
+    init = { ...init, headers: {} };
+  }
   if (!RECORDED.test(url)) return realFetch(input, init);
+  // EVAL_FIRST_PAGES=1: paid searches read their first page only (a fixed budget per provider).
+  if (process.env.EVAL_FIRST_PAGES && PAID.test(url) && /[?&](after|cursor|continuationToken)=/.test(url)) {
+    // An empty last page, as the provider would send at the end of the results.
+    return new Response(JSON.stringify({ posts: [], tweets: [], after: null, next_cursor: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
   const body = typeof init?.body === 'string' ? init.body : '';
   const file = join(CACHE, `${createHash('sha256').update(`${init?.method ?? 'GET'} ${cacheUrl(url)}\n${body}`).digest('hex').slice(0, 40)}.json`);
   const host = new URL(url).host;
   if (PAID.test(url)) calls[host] = (calls[host] ?? 0) + 1;
+  // EVAL_LOG_URLS=file: list every paid request asked for, to compare providers on the same queries.
+  if (PAID.test(url) && process.env.EVAL_LOG_URLS) appendFileSync(process.env.EVAL_LOG_URLS, `${currentPass}\t${url}\n`);
   if (existsSync(file)) {
     spend.replayed++;
     const saved = JSON.parse(readFileSync(file, 'utf8')) as { status: number; body: string };
@@ -87,6 +107,7 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
   try {
     const json = JSON.parse(text);
     if (host === 'api.scrapecreators.com') spend.scrapecreators += Number(json.credits_charged ?? 1);
+    if (host === 'api.lurkapi.com') spend.lurkapi += Number(json.credits_charged ?? 1);
     if (host === 'api.socialdata.tools') spend.socialdataTweets += Array.isArray(json.tweets) ? json.tweets.length : 0;
   } catch {}
   return new Response(text, { status: res.status, headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' } });
@@ -179,6 +200,11 @@ async function main() {
       email_confirm: true,
     });
     if (userErr || !user.user) throw userErr ?? new Error('createUser failed');
+    // EVAL_PLAN=pro scans as a paid plan (hiring signals and company news are Pro and Agency).
+    if (process.env.EVAL_PLAN) {
+      const { error } = await db.from('profiles').update({ plan: process.env.EVAL_PLAN as 'pro', plan_status: 'active' }).eq('id', user.user.id);
+      if (error) throw error;
+    }
     const { data: ws, error: wsErr } = await db
       .from('workspaces')
       .insert({
@@ -204,6 +230,7 @@ async function main() {
     const scanAndReport = async (label: string, now: Date) => {
       const started = Date.now();
       clearSharedCache();
+      currentPass = `${prof.name}\t${label || 'first'}`;
       const callsBefore = { ...calls };
       const trace: { platform: string; outcome: string; ageDays: number | null; text: string; url: string | null }[] = [];
       const summary = await runScan(db as never, ws.id, {
@@ -288,7 +315,7 @@ async function main() {
   }
 
   writeFileSync(join(DIR!, `results-${LABEL}.json`), JSON.stringify({ label: LABEL, mode: MODE, now: now.toISOString(), spend, report }, null, 2));
-  console.log(`\nspend: ScrapeCreators ${spend.scrapecreators} credits · SocialData ${spend.socialdataTweets} posts (~$${(spend.socialdataTweets * 0.0002).toFixed(3)}) · new requests ${JSON.stringify(spend.requests)} · replayed ${spend.replayed}${spend.missing ? ` · NOT RECORDED ${spend.missing}` : ''}`);
+  console.log(`\nspend: ScrapeCreators ${spend.scrapecreators} credits · LurkAPI ${spend.lurkapi} credits · SocialData ${spend.socialdataTweets} posts (~$${(spend.socialdataTweets * 0.0002).toFixed(3)}) · new requests ${JSON.stringify(spend.requests)} · replayed ${spend.replayed}${spend.missing ? ` · NOT RECORDED ${spend.missing}` : ''}`);
   console.log(`results: ${join(DIR!, `results-${LABEL}.json`)}`);
 }
 

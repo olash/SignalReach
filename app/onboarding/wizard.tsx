@@ -53,7 +53,7 @@ export function OnboardingWizard({
   const [competitors, setCompetitors] = useState<string[]>([]);
   const [keywords, setKeywords] = useState<string[]>([]);
   const [negatives, setNegatives] = useState<string[]>([]);
-  const [platforms, setPlatforms] = useState<Platform[]>(() => PLATFORMS.filter((p) => available[p] && limits.platforms.includes(p)));
+  const [platforms, setPlatforms] = useState<Platform[]>(() => PLATFORMS.filter((p) => available[p] && limits.platforms.includes(p) && !PLATFORM_META[p].optIn));
   const [analyzing, startAnalyze] = useTransition();
   const [suggesting, startSuggest] = useTransition();
   const [creating, setCreating] = useState(false);
@@ -307,7 +307,7 @@ export function OnboardingWizard({
                         {meta.beta && <span className="rounded-full bg-lilac px-1.5 text-2xs font-bold">beta</span>}
                       </span>
                       <span className="block text-xs text-muted">
-                        {unavailable ? 'Coming soon' : locked ? 'Available on Pro and Agency' : p === 'reddit' ? 'Subreddit posts and comments' : p === 'twitter' ? 'Latest posts and replies' : p === 'linkedin' ? 'Public posts' : p === 'hackernews' ? 'Stories, Ask HN and comments' : 'Public posts'}
+                        {unavailable ? 'Coming soon' : locked ? 'Available on Pro and Agency' : meta.blurb ?? (p === 'reddit' ? 'Subreddit posts and comments' : p === 'twitter' ? 'Latest posts and replies' : p === 'linkedin' ? 'Public posts' : p === 'hackernews' ? 'Stories, Ask HN and comments' : 'Public posts')}
                       </span>
                     </span>
                     {locked && !unavailable ? (

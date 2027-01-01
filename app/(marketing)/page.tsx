@@ -75,8 +75,8 @@ export default function Landing() {
                 Find buyers who are <Hl animate>already asking for you</Hl>
               </h1>
               <p className="mt-6 max-w-[56ch] text-[17px] leading-relaxed text-muted sm:text-lg">
-                SignalReach reads Reddit, X, LinkedIn, Hacker News and Bluesky for people ready to buy, hire or switch. It highlights the line that
-                matters, scores it, and helps you reply while the thread is still warm.
+                SignalReach reads Reddit, X, LinkedIn, Hacker News, Bluesky and YouTube for people ready to buy, hire or switch. It highlights the
+                line that matters, scores it, and helps you reply while the thread is still warm.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Link href="/signup" className={buttonClass('primary', 'lg')}>
@@ -136,7 +136,7 @@ export default function Landing() {
             <p className="max-w-sm text-[15px] leading-relaxed text-muted">
               {automaticScans()
                 ? 'Three steps. The first takes two minutes. After that, SignalReach scans on its own: every 3 days on Free, or daily on Pro and Agency. Anyone can scan in one click.'
-                : 'Three steps. The first takes two minutes. After that, one click reads five networks for you.'}
+                : 'Three steps. The first takes two minutes. After that, one click reads six networks for you.'}
             </p>
           </div>
 
@@ -155,7 +155,7 @@ export default function Landing() {
                 </div>
               </div>
             </Step>
-            <Step n="2" title="It reads the noise for you" bg="bg-mint" body="Posts from five networks are read against your offer, scored 0–100 and given a reason you can check.">
+            <Step n="2" title="It reads the noise for you" bg="bg-mint" body="Posts from six networks, and on Pro job listings and company news, are read against your offer, scored 0–100 and given a reason you can check.">
               <ul className="space-y-1.5 rounded-2xl bg-panel p-3.5 text-[13px] shadow-card">
                 <li className="text-faint line-through decoration-ink/40">Hiring! Remote, unpaid internship…</li>
                 <li className="text-faint line-through decoration-ink/40">Check out my new course 🚀</li>

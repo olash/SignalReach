@@ -20,9 +20,9 @@ export interface PlanLimits {
   manualScansPerMonth: number;
   /**
    * Paid searches a month, across all of the owner's workspaces. A search is one paid request
-   * (a page of results) on Reddit, X or LinkedIn; searches with no results that cost nothing
-   * don't count, and nor do Hacker News and Bluesky. When it runs out, those three platforms
-   * pause until the 1st.
+   * (a page of results) on Reddit, X, LinkedIn, YouTube, hiring signals or company news;
+   * searches with no results that cost nothing don't count, and nor do Hacker News and Bluesky.
+   * When it runs out, the paid platforms pause until the 1st.
    */
   searchesPerMonth: number;
   platforms: Platform[];
@@ -43,7 +43,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     manualScansPerMonth: 10,
     // 5 keywords × 3 paid platforms = 15 a scan; quiet keywords back off, so daily scans fit.
     searchesPerMonth: 300,
-    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
+    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky', 'youtube'],
     alerts: false,
     seats: 1,
   },
@@ -58,7 +58,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     automaticScans: 'toggle',
     manualScansPerMonth: 200,
     searchesPerMonth: 3000,
-    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
+    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky', 'youtube', 'jobs', 'news'],
     alerts: true,
     seats: 1,
   },
@@ -73,7 +73,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     automaticScans: 'toggle',
     manualScansPerMonth: 1000,
     searchesPerMonth: 15000,
-    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky'],
+    platforms: ['reddit', 'twitter', 'linkedin', 'hackernews', 'bluesky', 'youtube', 'jobs', 'news'],
     alerts: true,
     seats: 10,
   },

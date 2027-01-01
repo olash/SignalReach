@@ -39,8 +39,19 @@ function searchUrl(platform: Platform, keyword: string): string {
       return `https://hn.algolia.com/?q=${q}&sort=byDate`;
     case 'bluesky':
       return `https://bsky.app/search?q=${q}`;
+    case 'youtube':
+      return `https://www.youtube.com/results?search_query=${q}`;
+    case 'jobs':
+      return `https://www.linkedin.com/jobs/search/?keywords=${q}`;
+    case 'news':
+      return `https://news.google.com/search?q=${q}`;
   }
 }
+
+// Job listings and company news read like listings, not posts.
+const COMPANIES = ['Northwind', 'Lumen Labs', 'Brightline', 'Cobalt Health', 'Fernway', 'Tidewater Foods'];
+const JOBS = ['Contract {kw} (3 months, remote)', 'Freelance {kw}', 'Senior {kw}', 'Part-time {kw}'];
+const NEWS = ['{co} raises $4M seed round to grow its team', '{co} lands $2.5M to expand to three new cities', '{co} secures Series A from Accel'];
 
 const AUTHORS = [
   ['maya_builds', 'Maya Chen'], ['ops_daniel', 'Daniel Ortiz'], ['founder_priya', 'Priya Nair'],
@@ -55,7 +66,33 @@ const COMMUNITIES: Record<Platform, string[]> = {
   linkedin: ['Head of Operations at Northwind', 'Founder at Lumen Labs', 'VP Sales at Brightline'],
   hackernews: ['Hacker News'],
   bluesky: [],
+  youtube: ['Best tools compared (2027)', 'How I hired for this in a week', 'Honest review after 6 months'],
+  jobs: ['Remote', 'London, UK', 'New York, NY'],
+  news: ['TechCrunch', 'EU-Startups', 'The Business Journals'],
 };
+
+/** A job listing or headline for the demo: every one passes the free checks. */
+function mockListing(platform: 'jobs' | 'news', keyword: string, h: number, now: Date, windowMs: number, i: number, day: string): SourcePost {
+  const company = COMPANIES[(h >>> 4) % COMPANIES.length];
+  const place = COMMUNITIES[platform][(h >>> 8) % COMMUNITIES[platform].length];
+  const title = platform === 'jobs'
+    ? JOBS[(h + i) % JOBS.length].replaceAll('{kw}', keyword)
+    : NEWS[(h + i) % NEWS.length].replaceAll('{co}', company);
+  return {
+    platform,
+    externalId: `mock-${platform}-${(h >>> 0).toString(36)}-${day}`,
+    url: searchUrl(platform, platform === 'jobs' ? keyword : company),
+    title,
+    content: platform === 'jobs' ? `${company} is hiring: ${title} (${place}).` : `${title} (${place})`,
+    authorHandle: company,
+    authorName: company,
+    authorUrl: null,
+    authorAvatar: null,
+    community: place,
+    postedAt: new Date(now.getTime() - ((h >>> 3) % windowMs)).toISOString(),
+    engagement: {},
+  };
+}
 
 function hash(input: string): number {
   return parseInt(createHash('sha256').update(input).digest('hex').slice(0, 8), 16);
@@ -72,6 +109,10 @@ export function mockPostsFor(platform: Platform, keyword: string, since: Date, n
   const start = hash(`${keyword.toLowerCase()}|${day}`) + Math.max(0, PLATFORMS.indexOf(platform)) * 2;
   for (let i = 0; i < count; i++) {
     const h = hash(`${seed}|${i}`);
+    if (platform === 'jobs' || platform === 'news') {
+      posts.push(mockListing(platform, keyword, h, now, windowMs, i, day));
+      continue;
+    }
     const tpl = i < 2 ? LEADS[(start + i) % LEADS.length] : NOISE[(start + i) % NOISE.length];
     const [handle, name] = AUTHORS[(h >>> 4) % AUTHORS.length];
     const communities = COMMUNITIES[platform];
@@ -84,6 +125,7 @@ export function mockPostsFor(platform: Platform, keyword: string, since: Date, n
       externalId: id,
       url: searchUrl(platform, keyword),
       title: platform === 'reddit' || platform === 'hackernews' ? (tpl.title?.replaceAll('{kw}', keyword) ?? null) : null,
+      context: platform === 'youtube' ? (community ?? undefined) : undefined,
       content: text,
       authorHandle: handle,
       authorName: name,
@@ -101,6 +143,8 @@ export function createMockAdapter(platform: Platform): SourceAdapter {
   return {
     platform,
     provider: 'demo',
+    // Company news is one search a scan, as with the real source.
+    scope: platform === 'news' || platform === 'jobs' ? 'workspace' : 'keyword',
     async search({ query, since, limit }: SearchParams) {
       return mockPostsFor(platform, query, since, new Date(), limit);
     },

@@ -23,6 +23,11 @@ export interface SourcePost {
    * "[Hiring]" posts of a gig community, which are matched more loosely (see gigMatches).
    */
   via?: 'gig-board';
+  /**
+   * What the post answers, when it is a reply (a YouTube video's title). Matched against the
+   * plan with the post, but not judged as part of the request.
+   */
+  context?: string;
 }
 
 export interface SearchParams {
@@ -52,6 +57,12 @@ export interface SearchParams {
    * lead (passes the cheap filters). Without it, pages are read while they stay in the window.
    */
   worthMore?: (posts: SourcePost[]) => boolean;
+  /** Words for the kind of company that buys ("fintech", "restaurant"), for company news. */
+  audience?: readonly string[];
+  /** Job titles a company posts when it needs this business, for hiring signals. */
+  roles?: readonly string[];
+  /** Where the business works with clients ("London", "US"), when it said so. */
+  location?: string | null;
   /** The shared response cache and daily spend caps (set by the scan). */
   services?: ProviderServices;
   signal?: AbortSignal;
@@ -70,6 +81,11 @@ export interface ProviderServices {
     give(provider: string, credits: number): Promise<void>;
   };
   onCacheHit?(provider: string): void;
+  /**
+   * The main provider failed and its backup answered instead: `status` is the main provider's
+   * refusal (401/402/403), or undefined for an outage.
+   */
+  onFallback?(primary: string, backup: string, status?: number): void;
 }
 
 export interface SourceAdapter {
@@ -88,6 +104,16 @@ export interface SourceAdapter {
   metered?: boolean;
   /** Paid requests one search is expected to use (the scan reserves this much, then settles up with `meter`). */
   requests?: (p: Pick<SearchParams, 'deep' | 'gigBoards' | 'persona'>) => number;
+  /**
+   * 'workspace': one search a scan covers every keyword (company news), so the scan runs it
+   * once, under the first keyword. Default: one search per keyword.
+   */
+  scope?: 'keyword' | 'workspace';
+  /**
+   * At most this many keywords searched a scan, for sources where a search costs several credits:
+   * each scan takes the keywords searched longest ago, so all of them come round in turn.
+   */
+  maxSearchesPerScan?: number;
   search(params: SearchParams): Promise<SourcePost[]>;
 }
 

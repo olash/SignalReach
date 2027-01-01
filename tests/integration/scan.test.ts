@@ -441,6 +441,116 @@ describe('scan pipeline (demo AI, stub sources)', () => {
     }
   });
 
+  it('finds hiring signals, company news and YouTube comments on Pro, each with its own checks', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    await db.from('profiles').update({ plan: 'pro', plan_status: 'active' }).eq('id', u.id);
+    const ws = await createWorkspace(u.id, { persona: 'freelancer', platforms: ['youtube', 'jobs', 'news'], ideal_customer: 'Early-stage fintech startups', offer_summary: 'Brand identity and logo design' });
+    await db.from('keywords').insert([
+      { workspace_id: ws.id, term: 'brand designer' },
+      { workspace_id: ws.id, term: 'logo design' },
+    ]);
+    const jobsParams: { roles?: readonly string[] }[] = [];
+    const jobs: SourceAdapter = {
+      platform: 'jobs',
+      provider: 'stub',
+      cost: 1,
+      scope: 'workspace',
+      async search(p) {
+        jobsParams.push(p);
+        return [
+          post('jobs', 'j1', 'Acme is hiring: Contract Brand Designer (Remote).', { title: 'Contract Brand Designer', authorName: 'Acme' }),
+          post('jobs', 'j2', 'Acme is hiring: Warehouse Associate.', { title: 'Warehouse Associate', authorName: 'Acme' }),
+          post('jobs', 'j3', 'Robert Half is hiring: Brand Designer.', { title: 'Brand Designer', authorName: 'Robert Half' }),
+          // A job ad by design: the checks for social posts would drop it.
+          post('jobs', 'j4', 'Northwind is hiring: Senior Brand Designer. Full-time, salary and benefits, join our team.', { title: 'Senior Brand Designer', authorName: 'Northwind' }),
+        ];
+      },
+    };
+    const newsParams: { audience?: readonly string[] }[] = [];
+    const news: SourceAdapter = {
+      platform: 'news',
+      provider: 'stub',
+      cost: 1,
+      scope: 'workspace',
+      async search(p) {
+        newsParams.push(p);
+        return [
+          post('news', 'n1', 'Fintech startup Lumen raises $4M seed round', { title: 'Fintech startup Lumen raises $4M seed round', authorName: 'EU-Startups' }),
+          post('news', 'n2', '10 startups that raised this week', { title: '10 startups that raised this week' }),
+          post('news', 'n3', 'Lumen hires a new CFO', { title: 'Lumen hires a new CFO' }),
+        ];
+      },
+    };
+    const youtube: SourceAdapter = {
+      platform: 'youtube',
+      provider: 'stub',
+      cost: 1,
+      async search() {
+        const video = { community: 'How to hire a brand designer', context: 'How to hire a brand designer' };
+        return [
+          post('youtube', 'y1', 'Can anyone recommend someone who could do this for my bakery? Budget around $300.', video),
+          post('youtube', 'y2', 'Great video, thanks for sharing this!', video),
+        ];
+      },
+    };
+    const adapters = { jobs, news, youtube } as Record<string, SourceAdapter>;
+    const res = await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: string) => adapters[p] ?? null) as never });
+
+    // Company news is one search a scan, with the audience from the ideal customer.
+    expect(newsParams).toHaveLength(1);
+    expect(newsParams[0].audience).toContain('fintech');
+    // Hiring signals too, with the job titles from the keywords.
+    expect(jobsParams).toHaveLength(1);
+    expect(jobsParams[0].roles).toEqual(['brand designer']);
+    expect(res.byPlatform.jobs?.filtered).toEqual({ no_match: 1, seller: 1 });
+    expect(res.byPlatform.news?.filtered).toEqual({ content: 1, no_request: 1 });
+    expect(res.byPlatform.youtube?.filtered).toEqual({ no_request: 1 });
+
+    const { data: signals } = await db.from('signals').select('platform, external_id, intent, matched_keywords').eq('workspace_id', ws.id).order('external_id');
+    expect(signals!.map((s) => s.external_id)).toEqual(['j1', 'j4', 'n1', 'y1']);
+    expect(signals!.find((s) => s.external_id === 'j1')).toMatchObject({ platform: 'jobs', intent: 'hiring', matched_keywords: ['brand designer'] });
+    expect(signals!.find((s) => s.external_id === 'n1')).toMatchObject({ platform: 'news', matched_keywords: ['fintech', 'startup'] });
+    // Two keywords on YouTube, one hiring-signals and one company-news search: four searches.
+    const { data: usage } = await db.from('usage_counters').select('searches').eq('user_id', u.id).single();
+    expect(usage!.searches).toBe(4);
+  });
+
+  it('searches a capped source a few keywords a scan, taking them in turn', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { platforms: ['youtube', 'hackernews'] });
+    const terms = ['crm one', 'crm two', 'crm three', 'crm four', 'crm five'];
+    await db.from('keywords').insert(terms.map((term) => ({ workspace_id: ws.id, term })));
+    let asked: string[] = [];
+    let free = 0;
+    const youtube: SourceAdapter = { platform: 'youtube', provider: 'stub', cost: 1, maxSearchesPerScan: 2, async search(p) { asked.push(p.query); return []; } };
+    const hn: SourceAdapter = { platform: 'hackernews', provider: 'stub', cost: 0, async search() { free++; return []; } };
+    const getAdapter = ((p: string) => (p === 'youtube' ? youtube : hn)) as never;
+    const seen = new Set<string>();
+    for (let scan = 0; scan < 3; scan++) {
+      asked = [];
+      await runScan(db, ws.id, { trigger: 'manual', getAdapter, now: new Date(Date.now() + scan * 60_000) });
+      expect(asked).toHaveLength(2);
+      for (const k of asked) seen.add(k);
+    }
+    // Three scans of two: every keyword searched, the least recent first.
+    expect(seen.size).toBe(5);
+    // Free sources aren't capped.
+    expect(free).toBe(15);
+  });
+
+  it('keeps hiring signals and company news to Pro and Agency', async () => {
+    const u = await createUser();
+    const db = adminClient();
+    const ws = await createWorkspace(u.id, { persona: 'agency', platforms: ['jobs', 'news', 'youtube'] });
+    await db.from('keywords').insert({ workspace_id: ws.id, term: 'brand designer' });
+    const asked: string[] = [];
+    const stub = (platform: SourcePost['platform']): SourceAdapter => ({ platform, provider: 'stub', cost: 1, async search() { asked.push(platform); return []; } });
+    await runScan(db, ws.id, { trigger: 'manual', getAdapter: ((p: SourcePost['platform']) => stub(p)) as never });
+    expect(asked).toEqual(['youtube']);
+  });
+
   describe('with the AI on', () => {
     afterEach(() => {
       setModelTransport(null);

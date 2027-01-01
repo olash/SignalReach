@@ -340,3 +340,46 @@ export function assessPost(p: QualityInput, ctx: QualityContext = {}): QualityVe
     : buyerHits > 0 || (ctx.persona === 'saas' && countMatches(focus, PRODUCT_CHOICE) > 0);
   return asks ? { keep: true } : { keep: false, reason: 'no_request' };
 }
+
+// ─── Job listings and company news ──────────────────────────────────────────
+// These aren't people asking for something: they are companies that may need this business
+// now. They skip the checks above (a job listing is a job ad by design) and get their own.
+
+/** Staffing firms and recruiters post roles for unnamed clients: there is no company to contact. */
+const STAFFING = /\b(staffing|recruit(?:ment|ing|ers?)|talent|headhunt\w*|executive search|\w+ search(?: partners| group)?$|placements?|workforce|personnel|hr solutions|manpower|resources(?:, inc\.?)?$|people$)\b/i;
+/** Staffing and contract-labour firms that post most "contract" design and tech roles on LinkedIn. */
+const STAFFING_FIRMS = [
+  'robert half', 'insight global', 'teksystems', 'randstad', 'adecco', 'kforce', 'aerotek', 'hays', 'kelly services', 'kellymitchell', 'cybercoders',
+  'toptal', 'upwork', 'fiverr', 'jobot', 'apex systems', 'allegis', 'creative circle', 'aquent', 'vitamin t', 'onward search', 'peoplecaddie', 'ssi people',
+  'cerecore', 'catena solutions', 'seneca resources', 'talution', 'matlen silver', 'tekwissen', 'swoon', '24 seven', 'dahl consulting', 'judge group', 'beacon hill',
+  'motion recruitment', 'collabera', 'experis', 'akkodis', 'modis', 'yoh', 'artech', 'mindlance', 'compunnel', 'diverse lynx', 'kentech', 'it associates',
+  'sterling engineering', 'synergy business consulting', 'strategic staffing', 'horizontal talent', 'global technical talent',
+];
+
+/** Job titles that say the role isn't a permanent hire. */
+export const NOT_PERMANENT = /\b(contract(?:or)?|freelance(?:r)?|part[- ]time|temporary|temp|interim|fractional|consultant|project[- ]based|\d+[- ]months?)\b/i;
+
+/**
+ * Headlines about money raised: "raises $5M", "lands €1.6 million", "seed round", "Series A".
+ * A sum or a round has to be named: "raises questions" and "raises salaries" aren't funding.
+ */
+export const NEWS_TRIGGER =
+  /\b(?:rais(?:es|ed)|secures?|secured|closes?|closed|lands?|landed|bags?|bagged|nabs?|snags?|launch(?:es|ed)? with)\s+(?:a\s+|an\s+|new\s+|over\s+|nearly\s+|about\s+)?(?:(?:us|a|c|s)?[$€£¥₹]|\d|rs\.?\s?\d|(?:usd|eur|gbp|inr)\s?\d)|\b(?:pre-seed|seed|series [a-f]|growth|funding|investment) (?:round|funding|raise|extension)\b|\bseries [a-f]\b|\bpre-seed\b/i;
+/** Round-ups and opinion pieces: "10 startups that raised…", "Why seed rounds are shrinking". */
+const NEWS_ROUNDUP = /^(?:\d+|top|the \d+|these|how|why|what|best)\b|\b(?:round-?up|weekly|this week in|startups? (?:that|to watch)|funding news)\b/i;
+
+/** Employers that are agencies themselves: for an agency, a rival hiring, not a client. */
+const AGENCY_EMPLOYER = /\b(?:agency|agencies|studios?|creatives?|branding|brandtech|design (?:group|co|company|collective)|digital agency|communications group)\b/i;
+
+export function assessListing(p: { platform: 'jobs' | 'news'; title: string | null; authorName: string | null; persona?: 'freelancer' | 'agency' | 'saas' }): QualityVerdict {
+  const title = p.title ?? '';
+  if (p.platform === 'jobs') {
+    const company = (p.authorName ?? '').toLowerCase();
+    if (STAFFING.test(company) || STAFFING_FIRMS.some((f) => company.includes(f))) return { keep: false, reason: 'seller' };
+    if (p.persona === 'agency' && AGENCY_EMPLOYER.test(company)) return { keep: false, reason: 'seller' };
+    return { keep: true };
+  }
+  if (NEWS_ROUNDUP.test(title.trim())) return { keep: false, reason: 'content' };
+  if (!NEWS_TRIGGER.test(title)) return { keep: false, reason: 'no_request' };
+  return { keep: true };
+}

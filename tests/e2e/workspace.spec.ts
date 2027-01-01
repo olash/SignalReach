@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { onboard, signUp, waitForSignals } from './helpers';
+import { onboard, setPlan, signUp, waitForSignals } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -112,9 +112,11 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   await chip.getByRole('button', { name: 'Remove posthog alternative' }).click();
   await expect(chip).toHaveCount(0);
 
-  // Free plan: every platform is available, with a monthly search allowance.
+  // Free plan: the social platforms and YouTube are available, with a monthly search allowance;
+  // hiring signals and company news are Pro.
   await expect(page.getByRole('switch', { name: 'LinkedIn' })).toBeVisible();
-  await expect(page.getByLabel('Upgrade to unlock')).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'YouTube' })).toBeVisible();
+  await expect(page.getByLabel('Upgrade to unlock')).toHaveCount(2);
   await expect(page.getByText('Searches this month')).toBeVisible();
   // Free scans on its own every 3 days.
   await expect(page.getByText('Automatic scans run every 3 days on your Free plan.')).toBeVisible();
@@ -144,6 +146,37 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   // Manual scan shows up in the run log.
   await page.getByTestId('scan-now').click();
   await expect(page.getByTestId('scan-runs').getByText('manual', { exact: false })).toBeVisible({ timeout: 20_000 });
+});
+
+test('new sources: YouTube is opt-in on Free; hiring signals and company news come with Pro', async ({ page }) => {
+  const { email } = await signUp(page);
+  const { workspaceUrl } = await onboard(page);
+  await page.goto(`${workspaceUrl}/listening`);
+  // New workspaces start without the sources that cost more credits a search.
+  await expect(page.getByRole('switch', { name: 'YouTube' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByText('Questions and requests in the comments of popular videos in your niche.')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Hiring signals' })).toHaveCount(0);
+
+  await setPlan(email, 'pro');
+  await page.reload();
+  await expect(page.getByLabel('Upgrade to unlock')).toHaveCount(0);
+  const jobs = page.getByRole('switch', { name: 'Hiring signals' });
+  await expect(jobs).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByText('Companies on LinkedIn Jobs hiring for the work you do: contract roles first.')).toBeVisible();
+  await jobs.click();
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Hiring signals on' })).toBeVisible();
+  await page.getByTestId('scan-now').click();
+  await expect(page.getByTestId('scan-runs').getByText('manual', { exact: false })).toBeVisible({ timeout: 20_000 });
+
+  // A hiring signal in the inbox: the draft is a note to the company, not a public reply.
+  await page.goto(`${workspaceUrl}/inbox?platform=jobs`);
+  await waitForSignals(page);
+  await page.locator('[data-signal-id]').first().click();
+  await expect(page.getByRole('heading', { name: 'Your message' })).toBeVisible();
+  await expect(page.getByText('is hiring:').first()).toBeVisible();
+  await page.getByTestId('generate-draft').click();
+  await expect(page.getByTestId('draft-text')).toHaveValue(/team/, { timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /Copy & open listing/ })).toBeVisible();
 });
 
 test('settings, analytics, billing and account pages', async ({ page }) => {

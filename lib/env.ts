@@ -40,9 +40,12 @@ export const env = {
 
   scrapeCreatorsKey: () => read('SCRAPECREATORS_API_KEY'),
   socialDataKey: () => read('SOCIALDATA_API_KEY'),
+  /** LurkAPI: YouTube, LinkedIn jobs, Google News, and the Reddit backup. */
+  lurkApiKey: () => read('LURKAPI_API_KEY'),
   /** Most paid requests a provider may get in one UTC day, across all workspaces. */
   scrapeCreatorsDailyMax: () => positiveInt(read('SCRAPECREATORS_DAILY_MAX'), 300),
   socialDataDailyMax: () => positiveInt(read('SOCIALDATA_DAILY_MAX'), 500),
+  lurkApiDailyMax: () => positiveInt(read('LURKAPI_DAILY_MAX'), 200),
   redditClientId: () => read('REDDIT_CLIENT_ID'),
   redditClientSecret: () => read('REDDIT_CLIENT_SECRET'),
   redditUserAgent: () => read('REDDIT_USER_AGENT') ?? 'web:signalreach:1.0 (by /u/signalreach)',

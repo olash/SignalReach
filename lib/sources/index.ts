@@ -3,9 +3,12 @@ import { PLATFORMS, type Platform } from '@/lib/platforms';
 import { blueskyAdapter, isBlueskyConfigured } from './bluesky';
 import { hackerNewsAdapter } from './hackernews';
 import { linkedInScrapeCreatorsAdapter, linkedInUnipileAdapter } from './linkedin';
+import { createJobsAdapter } from './jobs';
 import { createMockAdapter } from './mock';
-import { redditOfficialAdapter, redditScrapeCreatorsAdapter } from './reddit';
+import { newsAdapter } from './news';
+import { createRedditLurkAdapter, redditOfficialAdapter, redditScrapeCreatorsAdapter } from './reddit';
 import { xScrapeCreatorsAdapter, xSocialDataAdapter } from './twitter';
+import { createYouTubeAdapter } from './youtube';
 import { SourceError, type SourceAdapter } from './types';
 
 export type { SourceAdapter, SourcePost, SearchParams } from './types';
@@ -19,8 +22,11 @@ export function getAdapter(platform: Platform): SourceAdapter | null {
   switch (platform) {
     case 'reddit':
       if (env.redditClientId() && env.redditClientSecret()) return redditOfficialAdapter;
-      if (env.scrapeCreatorsKey()) return redditScrapeCreatorsAdapter;
-      return null;
+      if (env.scrapeCreatorsKey()) {
+        // LurkAPI reads the newest posts of the same communities while ScrapeCreators can't answer.
+        return env.lurkApiKey() ? withFallback(redditScrapeCreatorsAdapter, createRedditLurkAdapter(), { onAccountProblem: 'fallback' }) : redditScrapeCreatorsAdapter;
+      }
+      return env.lurkApiKey() ? createRedditLurkAdapter() : null;
     case 'twitter':
       if (env.socialDataKey()) return env.scrapeCreatorsKey() ? withFallback(xSocialDataAdapter, xScrapeCreatorsAdapter) : xSocialDataAdapter;
       return env.scrapeCreatorsKey() ? xScrapeCreatorsAdapter : null;
@@ -32,6 +38,12 @@ export function getAdapter(platform: Platform): SourceAdapter | null {
       return hackerNewsAdapter;
     case 'bluesky':
       return isBlueskyConfigured() ? blueskyAdapter : null;
+    case 'youtube':
+      return env.lurkApiKey() ? createYouTubeAdapter() : null;
+    case 'jobs':
+      return env.lurkApiKey() ? createJobsAdapter() : null;
+    case 'news':
+      return env.lurkApiKey() ? newsAdapter : null;
   }
 }
 
@@ -46,18 +58,30 @@ export function isAccountProblem(err: unknown): err is SourceError {
   return err instanceof SourceError && (err.status === 401 || err.status === 402 || err.status === 403);
 }
 
+export interface FallbackOptions {
+  /**
+   * What to do when the primary refuses the account (out of balance, key rejected): 'fail' the
+   * search (default: the owner is emailed and nothing else is charged), or use the 'fallback'
+   * for the rest of the scan. Reddit falls back, since its backup reads the same communities.
+   */
+  onAccountProblem?: 'fail' | 'fallback';
+}
+
 /**
  * Uses `primary`, and `fallback` only while the primary is down (5xx after retries, timeouts,
- * network errors). When the primary refuses the account (out of balance, bad key) the search
- * fails instead: the fallback costs credits for weaker results, and the owner is emailed to fix
- * it (see lib/server/provider-health.ts). A malformed search is never retried elsewhere.
+ * network errors), or, with `onAccountProblem: 'fallback'`, refusing the account. The fallback
+ * never runs while the primary answers, even with no results, and never alongside it. Otherwise
+ * an account problem fails the search: the fallback costs credits for weaker results, and the
+ * owner is emailed to fix it (see lib/server/provider-health.ts). A malformed search is never
+ * retried elsewhere, and a daily spend cap is never worked around.
  *
  * One adapter is made per platform per scan, so the scan remembers what it learned: after an
  * outage the rest of its searches go straight to the fallback, and after an account problem
- * they fail without another request.
+ * they fail without another request. The first switch is reported to `services.onFallback`.
  */
-export function withFallback(primary: SourceAdapter, fallback: SourceAdapter): SourceAdapter {
+export function withFallback(primary: SourceAdapter, fallback: SourceAdapter, opts: FallbackOptions = {}): SourceAdapter {
   let down = false;
+  let reported = false;
   let refused: SourceError | null = null;
   const viaFallback: SourceAdapter['search'] = async (params) => {
     const posts = await fallback.search(params);
@@ -73,10 +97,15 @@ export function withFallback(primary: SourceAdapter, fallback: SourceAdapter): S
       try {
         return await primary.search(params);
       } catch (err) {
-        if (isAccountProblem(err)) refused = err;
-        if (!isOutage(err)) throw err;
+        const account = isAccountProblem(err);
+        if (account && opts.onAccountProblem !== 'fallback') refused = err;
+        if (!(account && opts.onAccountProblem === 'fallback') && !isOutage(err)) throw err;
         down = true;
-        console.error(`[sources] ${primary.provider} is down (${(err as Error).message}); using ${fallback.provider}`);
+        if (!reported) {
+          reported = true;
+          params.services?.onFallback?.(primary.provider, fallback.provider, account ? (err as SourceError).status : undefined);
+        }
+        console.error(`[sources] ${primary.provider} ${account ? 'refused the account' : 'is down'} (${(err as Error).message}); using ${fallback.provider}`);
         return viaFallback(params);
       }
     },
