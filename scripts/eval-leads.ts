@@ -22,6 +22,7 @@
  */
 import { config } from 'dotenv';
 import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -51,6 +52,17 @@ function cacheUrl(url: string): string {
 }
 const realFetch = globalThis.fetch;
 const spend = { scrapecreators: 0, socialdataTweets: 0, requests: {} as Record<string, number>, replayed: 0, missing: 0 };
+/** Every paid request the pipeline asked for, recorded or not: what the code would spend. */
+const PAID = /^https:\/\/(api\.scrapecreators\.com|api\.socialdata\.tools)\//;
+const calls: Record<string, number> = {};
+/**
+ * EVAL_COLD_CACHE=1 empties the shared response cache before each pass, so a pass run seconds
+ * after another (EVAL_LATER) doesn't reuse answers a real next-day scan would have to pay for.
+ */
+function clearSharedCache() {
+  if (!process.env.EVAL_COLD_CACHE) return;
+  execFileSync('psql', ['postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-qc', 'truncate private.source_cache']);
+}
 
 globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -58,6 +70,7 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
   const body = typeof init?.body === 'string' ? init.body : '';
   const file = join(CACHE, `${createHash('sha256').update(`${init?.method ?? 'GET'} ${cacheUrl(url)}\n${body}`).digest('hex').slice(0, 40)}.json`);
   const host = new URL(url).host;
+  if (PAID.test(url)) calls[host] = (calls[host] ?? 0) + 1;
   if (existsSync(file)) {
     spend.replayed++;
     const saved = JSON.parse(readFileSync(file, 'utf8')) as { status: number; body: string };
@@ -190,6 +203,8 @@ async function main() {
     // One scan, reported per platform. `label` marks the later-scan pass in the output.
     const scanAndReport = async (label: string, now: Date) => {
       const started = Date.now();
+      clearSharedCache();
+      const callsBefore = { ...calls };
       const trace: { platform: string; outcome: string; ageDays: number | null; text: string; url: string | null }[] = [];
       const summary = await runScan(db as never, ws.id, {
         trigger: 'manual',
@@ -251,7 +266,9 @@ async function main() {
           `  ${p.padEnd(10)} fetched ${String(v.fetched).padStart(4)} → scored ${String(v.scored).padStart(3)} → inbox ${String(v.inbox).padStart(3)} (maybe ${v.maybe}, unscored ${v.unscored}) median age ${v.medianAgeDays ?? '—'}d | ${drops}${v.errors.length ? ` | ERR ${v.errors.join('; ')}` : ''}`,
         );
       }
-      report.push({ profile: prof.name, persona: prof.persona, pass: label || 'first', status: summary.status, plan: summary.plan, perPlatform, filtered: summary.filtered, signals: rows, trace });
+      const paidCalls = Object.fromEntries(Object.entries(calls).map(([h, n]) => [h, n - (callsBefore[h] ?? 0)]));
+      console.log(`  paid requests asked for: ${JSON.stringify(paidCalls)}`);
+      report.push({ profile: prof.name, persona: prof.persona, pass: label || 'first', status: summary.status, plan: summary.plan, perPlatform, filtered: summary.filtered, signals: rows, trace, paidCalls });
     };
 
     if (!process.env.EVAL_LATER) {

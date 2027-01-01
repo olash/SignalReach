@@ -1,4 +1,3 @@
-import 'server-only';
 import { SpendCapError, type ProviderServices } from '@/lib/sources/types';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { dailyCap, notifyProviderCap } from './provider-health';
