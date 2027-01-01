@@ -229,11 +229,17 @@ function cleanRole(term: unknown): string | null {
   return t;
 }
 
-/** Roles from the keywords' terms that are job titles ("website developer"); none for software. */
+/**
+ * Roles from the keywords' terms that are job titles ("website developer"); none for software.
+ * Taken in turn across keywords (each keyword's first title, then each one's second), so a
+ * business with several lines of work gets a title for each rather than four for the first.
+ */
 export function rulesRoles(input: Pick<PlanInput, 'persona'>, topics: readonly { terms: readonly string[] }[]): string[] {
   if (input.persona === 'saas') return [];
-  const found = topics.flatMap((t) => t.terms).map(cleanRole).filter((r): r is string => !!r && ROLE_NOUN.test(r) && !/\bmanagers?$/.test(r));
-  return uniq(found, MAX_ROLES);
+  const perTopic = topics.map((t) => t.terms.map(cleanRole).filter((r): r is string => !!r && ROLE_NOUN.test(r) && !/\bmanagers?$/.test(r)));
+  const depth = Math.max(0, ...perTopic.map((r) => r.length));
+  const inTurn = Array.from({ length: depth }, (_, i) => perTopic.map((r) => r[i] ?? null)).flat();
+  return uniq(inTurn, MAX_ROLES);
 }
 
 /** The plan's roles, or ones from the rules for plans made before plans had them. */

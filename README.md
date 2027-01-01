@@ -19,7 +19,7 @@ It is built for three kinds of seller, chosen at onboarding: **freelancers**, **
   | Hacker News | Algolia |
   | Bluesky | AT Protocol |
   | YouTube comments (beta, opt-in) | LurkAPI |
-  | Hiring signals (beta, Pro and Agency, opt-in) | LurkAPI LinkedIn Jobs |
+  | Hiring signals (beta, Pro and Agency, on for new workspaces) | LurkAPI LinkedIn Jobs |
   | Company news (beta, Pro and Agency, opt-in) | LurkAPI Google News |
 
 - **Lemon Squeezy** for billing, **Resend** for the daily digest, and Slack or Discord webhooks for instant alerts.

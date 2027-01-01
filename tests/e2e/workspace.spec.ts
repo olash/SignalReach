@@ -148,6 +148,23 @@ test('listening: keywords, plan limits, platform gating and manual scans', async
   await expect(page.getByTestId('scan-runs').getByText('manual', { exact: false })).toBeVisible({ timeout: 20_000 });
 });
 
+test('hiring signals start on for a new Pro workspace; YouTube and company news start off', async ({ page }) => {
+  const { email } = await signUp(page);
+  await setPlan(email, 'pro');
+  await page.reload();
+  const { workspaceUrl } = await onboard(page, {
+    persona: /Freelancer/,
+    onSources: async (p) => {
+      await expect(p.getByRole('checkbox', { name: 'Hiring signals' })).toBeChecked();
+      await expect(p.getByRole('checkbox', { name: 'YouTube' })).not.toBeChecked();
+      await expect(p.getByRole('checkbox', { name: 'Company news' })).not.toBeChecked();
+    },
+  });
+  await page.goto(`${workspaceUrl}/listening`);
+  await expect(page.getByRole('switch', { name: 'Hiring signals' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: 'Company news' })).toHaveAttribute('aria-checked', 'false');
+});
+
 test('new sources: YouTube is opt-in on Free; hiring signals and company news come with Pro', async ({ page }) => {
   const { email } = await signUp(page);
   const { workspaceUrl } = await onboard(page);

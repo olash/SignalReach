@@ -235,6 +235,15 @@ describe('hiring signals', () => {
     expect(rulesRoles({ persona: 'saas' }, [{ terms: ['sales engineer'] }])).toEqual([]);
     // Plans stored before plans had roles get them from their terms.
     expect(planRoles({ topics: [{ keyword: 'x', terms: ['brand designer', 'logo'] }] }, { persona: 'freelancer' })).toEqual(['brand designer']);
+    // Titles are taken in turn across keywords, so each line of work gets one.
+    expect(
+      rulesRoles({ persona: 'agency' }, [
+        { terms: ['branding agency', 'logo designer'] },
+        { terms: ['product designer', 'ux designer', 'ui designer'] },
+        { terms: ['web developer', 'website developer'] },
+        { terms: ['software agency', 'custom software developer'] },
+      ]),
+    ).toEqual(['logo designer', 'product designer', 'web developer', 'custom software developer']);
     const ai = finishPlan({ topics: [], roles: ['Senior Brand Designer (Remote)', 'Freelance Illustrator', 'a title that is far too long to be a job title at all'] }, { persona: 'freelancer', keywords: ['logo designer'] });
     expect(ai.roles).toEqual(['brand designer', 'illustrator']);
   });

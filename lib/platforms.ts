@@ -20,7 +20,7 @@ export interface PlatformMeta {
   outreach?: boolean;
   /** One line for the platform toggles: what this source finds. */
   blurb?: string;
-  /** Off for new workspaces until turned on: a search here costs more credits than elsewhere. */
+  /** Off for new workspaces until turned on: a search here costs more credits for fewer leads. */
   optIn?: boolean;
 }
 
@@ -97,7 +97,6 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
       'and suggest a short call. No flattery, no links.',
     blurb: 'Companies on LinkedIn Jobs hiring for the work you do: contract roles first.',
     outreach: true,
-    optIn: true,
     beta: true,
   },
   news: {

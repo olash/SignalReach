@@ -18,7 +18,7 @@ export async function signUp(page: Page, opts: { name?: string; email?: string; 
 }
 
 /** Runs the onboarding wizard with manual offer details and lands in the inbox. */
-export async function onboard(page: Page, opts: { persona?: RegExp; name?: string; keyword?: string } = {}) {
+export async function onboard(page: Page, opts: { persona?: RegExp; name?: string; keyword?: string; onSources?: (page: Page) => Promise<void> } = {}) {
   await page.getByRole('radio', { name: opts.persona ?? /SaaS/ }).click();
   await page.locator('#ws-name').fill(opts.name ?? 'Acme Analytics');
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -30,6 +30,7 @@ export async function onboard(page: Page, opts: { persona?: RegExp; name?: strin
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('Where should we look?')).toBeVisible();
+  await opts.onSources?.(page);
   await page.getByRole('button', { name: /Create workspace/ }).click();
   await page.waitForURL(/\/app\/[0-9a-f-]+\/inbox/);
   const workspaceUrl = page.url().split('/inbox')[0];
