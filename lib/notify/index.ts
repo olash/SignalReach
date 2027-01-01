@@ -13,25 +13,44 @@ export interface AlertSignal {
   author_handle: string | null;
 }
 
+/** Alert webhooks go to Slack or Discord only (the database enforces the same rule). */
+export const WEBHOOK_URL = /^https:\/\/(hooks\.slack\.com|(discord|discordapp)\.com\/api\/webhooks)\//;
+
+// Post text is untrusted: in Slack, "<!channel>" or "<https://evil|your bank>" is markup, so the
+// three control characters are escaped; in Discord, masked links are escaped and mentions are off.
+const slackSafe = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const discordSafe = (s: string) => s.replace(/([[\]()`])/g, '\\$1');
+
 /** Build a chat message. Works for Slack incoming webhooks and Discord webhooks. */
 export function buildChatAlert(workspaceName: string, signals: AlertSignal[], appUrl: string) {
-  const lines = signals.slice(0, 10).map((s) => {
-    const label = PLATFORM_META[s.platform].short;
-    const head = truncate((s.title ?? s.content).replace(/\s+/g, ' '), 140);
-    return `• *${s.score ?? '–'}* · ${label}${s.author_handle ? ` · ${s.author_handle}` : ''}\n   ${head}${s.score_reason ? `\n   _${s.score_reason}_` : ''}${s.url ? `\n   ${s.url}` : ''}`;
-  });
-  const header = `🔔 ${signals.length} new high-intent signal${signals.length === 1 ? '' : 's'} for *${workspaceName}*`;
-  const text = `${header}\n\n${lines.join('\n\n')}\n\nOpen your inbox: ${appUrl}`;
-  return { slack: { text }, discord: { content: text.replace(/\*/g, '**').slice(0, 1990) } };
+  const build = (safe: (s: string) => string, bold: string) => {
+    const lines = signals.slice(0, 10).map((s) => {
+      const label = PLATFORM_META[s.platform].short;
+      const head = safe(truncate((s.title ?? s.content).replace(/\s+/g, ' '), 140));
+      const handle = s.author_handle ? ` · ${safe(s.author_handle)}` : '';
+      const reason = s.score_reason ? `\n   _${safe(s.score_reason)}_` : '';
+      const url = s.url && /^https:\/\//.test(s.url) ? `\n   ${s.url}` : '';
+      return `• ${bold}${s.score ?? '–'}${bold} · ${label}${handle}\n   ${head}${reason}${url}`;
+    });
+    const header = `🔔 ${signals.length} new high-intent signal${signals.length === 1 ? '' : 's'} for ${bold}${safe(workspaceName)}${bold}`;
+    return `${header}\n\n${lines.join('\n\n')}\n\nOpen your inbox: ${appUrl}`;
+  };
+  return {
+    slack: { text: build(slackSafe, '*') },
+    discord: { content: build(discordSafe, '**').slice(0, 1990), allowed_mentions: { parse: [] as string[] } },
+  };
 }
 
 export async function sendWebhookAlert(webhookUrl: string, workspaceName: string, signals: AlertSignal[], appUrl: string) {
+  if (!WEBHOOK_URL.test(webhookUrl)) throw new Error('Alerts go to Slack or Discord webhooks only');
   const msg = buildChatAlert(workspaceName, signals, appUrl);
   const isDiscord = /discord(app)?\.com\/api\/webhooks/.test(webhookUrl);
   const res = await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(isDiscord ? msg.discord : msg.slack),
+    // A webhook never needs a redirect; following one could send the alert somewhere else.
+    redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`Webhook responded ${res.status}`);

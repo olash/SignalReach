@@ -11,14 +11,14 @@ describe('profiles', () => {
     expect(data).toMatchObject({ email: u.email, full_name: 'Ada Lovelace', plan: 'free' });
   });
 
-  it('let users rename themselves but NOT upgrade their own plan', async () => {
+  it('cannot be changed directly from the browser, least of all the plan', async () => {
     const u = await createUser();
     const rename = await u.client.from('profiles').update({ full_name: 'New Name' }).eq('id', u.id);
-    expect(rename.error).toBeNull();
+    expect(rename.error?.message).toMatch(/permission denied/i);
     const upgrade = await u.client.from('profiles').update({ plan: 'agency' } as never).eq('id', u.id);
     expect(upgrade.error?.message).toMatch(/permission denied/i);
     const { data } = await adminClient().from('profiles').select('plan, full_name').eq('id', u.id).single();
-    expect(data).toEqual({ plan: 'free', full_name: 'New Name' });
+    expect(data).toEqual({ plan: 'free', full_name: 'Test User' });
   });
 
   it('are invisible to other users', async () => {
@@ -75,18 +75,44 @@ describe('workspace isolation', () => {
     expect(d.error).not.toBeNull();
   });
 
-  it('members can triage signals but cannot rewrite their content or score', async () => {
+  it('members cannot write anything directly: every change goes through server code', async () => {
     const u = await createUser();
     const ws = await createWorkspace(u.id);
-    const { data: sig } = await adminClient()
+    const admin = adminClient();
+    const { data: sig } = await admin
       .from('signals')
       .insert({ workspace_id: ws.id, platform: 'hackernews', external_id: 'h1', content: 'original', score: 40 })
       .select('id')
       .single();
-    const ok = await u.client.from('signals').update({ status: 'replied', notes: 'sent a DM' }).eq('id', sig!.id);
-    expect(ok.error).toBeNull();
-    const bad = await u.client.from('signals').update({ score: 99 } as never).eq('id', sig!.id);
-    expect(bad.error?.message).toMatch(/permission denied/i);
+    const { data: kw } = await admin.from('keywords').insert({ workspace_id: ws.id, term: 'keep me' }).select('id').single();
+    const denied = /permission denied/i;
+    expect((await u.client.from('signals').update({ status: 'replied', notes: 'sent a DM' }).eq('id', sig!.id)).error?.message).toMatch(denied);
+    expect((await u.client.from('signals').update({ score: 99 } as never).eq('id', sig!.id)).error?.message).toMatch(denied);
+    expect((await u.client.from('signals').delete().eq('id', sig!.id)).error?.message).toMatch(denied);
+    // An alert webhook the app would refuse, set directly, is refused too.
+    expect((await u.client.from('workspaces').update({ slack_webhook_url: 'https://attacker.example/hook' }).eq('id', ws.id)).error?.message).toMatch(denied);
+    expect((await u.client.from('workspaces').update({ auto_scan: true }).eq('id', ws.id)).error?.message).toMatch(denied);
+    expect((await u.client.from('workspaces').delete().eq('id', ws.id)).error?.message).toMatch(denied);
+    expect((await u.client.from('keywords').delete().eq('id', kw!.id)).error?.message).toMatch(denied);
+    expect((await u.client.from('workspace_members').delete().eq('workspace_id', ws.id)).error?.message).toMatch(denied);
+    const { data: after } = await admin.from('signals').select('status, score, notes').eq('id', sig!.id).single();
+    expect(after).toEqual({ status: 'new', score: 40, notes: null });
+    expect((await admin.from('keywords').select('id').eq('id', kw!.id)).data).toHaveLength(1);
+  });
+
+  it('the database enforces the alert webhook and list limits the app checks', async () => {
+    const u = await createUser();
+    const ws = await createWorkspace(u.id);
+    const admin = adminClient();
+    const set = (patch: Record<string, unknown>) => admin.from('workspaces').update(patch as never).eq('id', ws.id);
+    expect((await set({ slack_webhook_url: 'https://hooks.slack.com/services/T0/B0/x' })).error).toBeNull();
+    expect((await set({ slack_webhook_url: 'https://discord.com/api/webhooks/1/abc' })).error).toBeNull();
+    for (const bad of ['https://attacker.example/hooks.slack.com/', 'http://hooks.slack.com/services/x', 'https://hooks.slack.com.evil.io/x']) {
+      expect((await set({ slack_webhook_url: bad })).error?.message, bad).toMatch(/check constraint/i);
+    }
+    expect((await set({ competitors: Array.from({ length: 9 }, (_, i) => `c${i}`) })).error?.message).toMatch(/check constraint/i);
+    expect((await set({ pain_points: ['x'.repeat(201)] })).error?.message).toMatch(/check constraint/i);
+    expect((await set({ excluded_communities: Array.from({ length: 51 }, (_, i) => `r/${i}`) })).error?.message).toMatch(/check constraint/i);
   });
 
   it('anonymous visitors see nothing', async () => {
@@ -206,9 +232,9 @@ describe('metering & scheduling', () => {
       await admin.from('keywords').insert({ workspace_id: ws.id, term: 'claim test' });
       ids[name] = ws.id;
     }
-    // Owners switch it on themselves (the column is writable by workspace admins).
+    // Owners switch it on in Settings (a server action, which writes with the service role).
     for (const name of ['proOn', 'endingOn'] as const) {
-      const { error } = await users[name].client.from('workspaces').update({ auto_scan: true }).eq('id', ids[name]);
+      const { error } = await admin.from('workspaces').update({ auto_scan: true }).eq('id', ids[name]);
       expect(error).toBeNull();
     }
     const { data, error } = await admin.rpc('claim_due_workspaces', { p_limit: 1000 });
@@ -222,5 +248,54 @@ describe('metering & scheduling', () => {
       endingOff: false,
       endingOn: true,
     });
+  });
+});
+
+describe('rate limits, spend caps and the shared cache', () => {
+  it('consume_rate allows p_max uses per window, atomically', async () => {
+    const admin = adminClient();
+    const key = `rate:${Date.now()}`;
+    const results = await Promise.all(Array.from({ length: 6 }, () => admin.rpc('consume_rate', { p_key: key, p_max: 4, p_window: '1 hour' })));
+    expect(results.filter((r) => r.data === true)).toHaveLength(4);
+    // A window that has passed starts over.
+    expect((await admin.rpc('consume_rate', { p_key: key, p_max: 4, p_window: '0 seconds' })).data).toBe(true);
+  });
+
+  it('reserve_provider_spend stops at the daily cap', async () => {
+    const admin = adminClient();
+    const provider = `test-provider-${Date.now()}`;
+    const take = (n: number) => admin.rpc('reserve_provider_spend', { p_provider: provider, p_amount: n, p_cap: 5 });
+    const results = await Promise.all(Array.from({ length: 8 }, () => take(1)));
+    expect(results.filter((r) => r.data === true)).toHaveLength(5);
+    expect((await take(1)).data).toBe(false);
+    await admin.rpc('record_cache_hits', { p_provider: provider, p_hits: 3 });
+    const { data } = await admin.rpc('provider_spend_since', { p_from: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+    expect(data?.find((r) => r.provider === provider)).toEqual({ provider, spent: 5, cached: 3 });
+  });
+
+  it('source cache entries expire', async () => {
+    const admin = adminClient();
+    const key = `cache:${Date.now()}`;
+    await admin.rpc('source_cache_put', { p_key: key, p_provider: 'test', p_body: { posts: [1, 2] }, p_ttl: '1 hour' });
+    expect((await admin.rpc('source_cache_get', { p_key: key })).data).toEqual({ posts: [1, 2] });
+    await admin.rpc('source_cache_put', { p_key: key, p_provider: 'test', p_body: { posts: [] }, p_ttl: '-1 second' });
+    expect((await admin.rpc('source_cache_get', { p_key: key })).data).toBeNull();
+    expect((await admin.rpc('purge_expired')).error).toBeNull();
+  });
+
+  it('none of the service functions are callable from the browser', async () => {
+    const u = await createUser();
+    const calls = [
+      u.client.rpc('consume_rate', { p_key: 'x', p_max: 1000, p_window: '1 hour' }),
+      u.client.rpc('reserve_provider_spend', { p_provider: 'x', p_amount: 1, p_cap: 1000 }),
+      u.client.rpc('record_cache_hits', { p_provider: 'x', p_hits: 1 }),
+      u.client.rpc('provider_spend_since', { p_from: '2026-01-01' }),
+      u.client.rpc('source_cache_get', { p_key: 'x' }),
+      u.client.rpc('source_cache_put', { p_key: 'x', p_provider: 'x', p_body: {}, p_ttl: '1 hour' }),
+      u.client.rpc('purge_expired'),
+      u.client.rpc('reserve_searches', { p_user: u.id, p_want: 1, p_limit: 1000 }),
+      u.client.rpc('claim_due_workspaces', { p_limit: 10 }),
+    ];
+    for (const res of await Promise.all(calls)) expect(res.error).not.toBeNull();
   });
 });

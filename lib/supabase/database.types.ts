@@ -117,14 +117,14 @@ isOneToOne: false
                   ]
                 },"search_stats": {
                   Row: {
-                    "empty_streak": number,"kept": number,"last_searched_at": string | null,"last_useful_at": string | null,"next_search_at": string | null,"platform": Database["public"]['Enums']["platform"],"returned": number,"searches": number,"term": string,"updated_at": string,"useful": number,"workspace_id": string
+                    "credits_used": number,"empty_streak": number,"kept": number,"last_searched_at": string | null,"last_useful_at": string | null,"next_search_at": string | null,"platform": Database["public"]['Enums']["platform"],"returned": number,"searches": number,"term": string,"updated_at": string,"useful": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "empty_streak"?: number,"kept"?: number,"last_searched_at"?: string | null,"last_useful_at"?: string | null,"next_search_at"?: string | null,"platform": Database["public"]['Enums']["platform"],"returned"?: number,"searches"?: number,"term": string,"updated_at"?: string,"useful"?: number,"workspace_id": string
+                    "credits_used"?: number,"empty_streak"?: number,"kept"?: number,"last_searched_at"?: string | null,"last_useful_at"?: string | null,"next_search_at"?: string | null,"platform": Database["public"]['Enums']["platform"],"returned"?: number,"searches"?: number,"term": string,"updated_at"?: string,"useful"?: number,"workspace_id": string
                   }
                   Update: {
-                    "empty_streak"?: number,"kept"?: number,"last_searched_at"?: string | null,"last_useful_at"?: string | null,"next_search_at"?: string | null,"platform"?: Database["public"]['Enums']["platform"],"returned"?: number,"searches"?: number,"term"?: string,"updated_at"?: string,"useful"?: number,"workspace_id"?: string
+                    "credits_used"?: number,"empty_streak"?: number,"kept"?: number,"last_searched_at"?: string | null,"last_useful_at"?: string | null,"next_search_at"?: string | null,"platform"?: Database["public"]['Enums']["platform"],"returned"?: number,"searches"?: number,"term"?: string,"updated_at"?: string,"useful"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -259,13 +259,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "release_ops_alert":
-{ Args: { "p_key": string }; Returns: undefined },
-            "claim_ops_alert":
-{ Args: { "p_key": string; "p_every": string }; Returns: boolean },
             "claim_due_workspaces":
 { Args: { "p_limit"?: number }; Returns: {
               "alert_min_score": number,
+"auto_scan": boolean,
 "competitors": (string)[],
 "created_at": string,
 "email_digest": boolean,
@@ -299,17 +296,46 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"claim_ops_alert":
+{ Args: { "p_every": string,"p_key": string }; Returns: boolean
+                           },
+"consume_rate":
+{ Args: { "p_key": string,"p_max": number,"p_window": string }; Returns: boolean
+                           },
 "consume_usage":
 { Args: { "p_kind": string,"p_limit": number,"p_user": string }; Returns: boolean
                            },
 "effective_plan":
 { Args: { "p": Omit<Database["public"]['Tables']["profiles"]['Row'], Database["public"]['Tables']["profiles"]['ComputedFields']> }; Returns: Database["public"]['Enums']["plan_tier"]
                            },
+"provider_spend_since":
+{ Args: { "p_from": string }; Returns: {
+              "cached": number,"provider": string,"spent": number
+            }[]
+                           },
+"purge_expired":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"record_cache_hits":
+{ Args: { "p_hits": number,"p_provider": string }; Returns: undefined
+                           },
+"release_ops_alert":
+{ Args: { "p_key": string }; Returns: undefined
+                           },
 "release_searches":
 { Args: { "p_count": number,"p_user": string }; Returns: undefined
                            },
+"reserve_provider_spend":
+{ Args: { "p_amount": number,"p_cap": number,"p_provider": string }; Returns: boolean
+                           },
 "reserve_searches":
 { Args: { "p_limit": number,"p_user": string,"p_want": number }; Returns: number
+                           },
+"source_cache_get":
+{ Args: { "p_key": string }; Returns: Json
+                           },
+"source_cache_put":
+{ Args: { "p_body": Json,"p_key": string,"p_provider": string,"p_ttl": string }; Returns: undefined
                            },
 "workspace_daily_stats":
 { Args: { "p_days"?: number,"p_workspace": string }; Returns: {

@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { extractOfferProfile, suggestKeywords, TONES } from '@/lib/ai';
 import { env } from '@/lib/env';
-import { sendWebhookAlert } from '@/lib/notify';
+import { sendWebhookAlert, WEBHOOK_URL } from '@/lib/notify';
 import { effectivePlan, planLimits } from '@/lib/plans';
 import { PLATFORMS } from '@/lib/platforms';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -153,7 +153,7 @@ const updateSchema = z
       .string()
       .trim()
       .max(500)
-      .refine((v) => v === '' || /^https:\/\/(hooks\.slack\.com|(discord|discordapp)\.com\/api\/webhooks)\//.test(v), 'Use a Slack or Discord webhook URL')
+      .refine((v) => v === '' || WEBHOOK_URL.test(v), 'Use a Slack or Discord webhook URL')
       .nullable(),
     email_digest: z.boolean(),
     auto_scan: z.boolean(),

@@ -14,7 +14,7 @@ import { Field, Input, Textarea } from '@/components/ui/input';
 import { Avatar, Segmented } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { deleteWorkspace, inviteMember, removeMember, revokeInvite, sendTestAlert, updateWorkspace } from '@/lib/actions/workspace';
-import { TONES, TONE_LABELS, type Tone } from '@/lib/ai/types';
+import { TONES, TONE_LABELS, type Tone } from '@/lib/ai/constants';
 import type { Workspace } from '@/lib/auth';
 
 type Persona = 'freelancer' | 'agency' | 'saas';

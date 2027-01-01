@@ -1,9 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeNext } from '@/lib/safe-next';
 import { createClient } from '@/lib/supabase/server';
-
-function safeNext(next: string | null): string {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
-}
 
 // OAuth and email links (PKCE) land here with ?code=...
 export async function GET(request: NextRequest) {

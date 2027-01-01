@@ -1,8 +1,21 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { draftReply, TONES, type Tone } from '@/lib/ai';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/lib/supabase/database.types';
 import { ActionError, currentUser, run, workspaceGuard } from './guard';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The signals among `ids` the signed-in user can see (RLS: members of their workspaces). */
+async function visibleSignals(ids: string[]) {
+  if (ids.some((id) => !UUID.test(id))) throw new ActionError('Signal not found.');
+  const { supabase } = await currentUser();
+  const { data, error } = await supabase.from('signals').select('id, workspace_id').in('id', ids);
+  if (error) throw error;
+  if (!data?.length) throw new ActionError('Signal not found.');
+  return data;
+}
 
 type Status = Database['public']['Enums']['signal_status'];
 const STATUSES: Status[] = ['new', 'saved', 'replied', 'conversation', 'won', 'lost', 'archived'];
@@ -11,22 +24,26 @@ export async function setSignalStatus(signalIds: string[], status: Status) {
   return run(async () => {
     if (!STATUSES.includes(status)) throw new ActionError('Unknown status.');
     if (signalIds.length === 0 || signalIds.length > 200) throw new ActionError('Select between 1 and 200 signals.');
-    const { supabase } = await currentUser();
-    // RLS only lets members update their own workspaces' signals.
+    // Read through the user's session (RLS decides what they may touch), then write only those rows.
+    const visible = await visibleSignals([...new Set(signalIds)]);
     const patch: Database['public']['Tables']['signals']['Update'] = { status };
     if (status === 'replied') patch.replied_at = new Date().toISOString();
-    const { data, error } = await supabase.from('signals').update(patch).in('id', signalIds).select('id, workspace_id');
+    const { data, error } = await createAdminClient()
+      .from('signals')
+      .update(patch)
+      .in('id', visible.map((v) => v.id))
+      .select('id, workspace_id');
     if (error) throw error;
     if (!data?.length) throw new ActionError('Signal not found.');
-    revalidatePath(`/app/${data[0].workspace_id}`, 'layout');
+    for (const ws of new Set(data.map((d) => d.workspace_id))) revalidatePath(`/app/${ws}`, 'layout');
     return { updated: data.length };
   });
 }
 
 export async function saveSignalNotes(signalId: string, notes: string) {
   return run(async () => {
-    const { supabase } = await currentUser();
-    const { error } = await supabase.from('signals').update({ notes: notes.slice(0, 5000) }).eq('id', signalId);
+    const [signal] = await visibleSignals([signalId]);
+    const { error } = await createAdminClient().from('signals').update({ notes: String(notes).slice(0, 5000) }).eq('id', signal.id);
     if (error) throw error;
     return null;
   });

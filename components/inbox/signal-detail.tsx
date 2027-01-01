@@ -12,7 +12,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/component
 import { Kbd, Segmented, Skeleton } from '@/components/ui/misc';
 import { Tooltip } from '@/components/ui/tooltip';
 import { generateDraft, saveSignalNotes } from '@/lib/actions/signals';
-import { TONES, TONE_LABELS, type Tone } from '@/lib/ai/types';
+import { TONES, TONE_LABELS, type Tone } from '@/lib/ai/constants';
 import { PLATFORM_META } from '@/lib/platforms';
 import { createClient } from '@/lib/supabase/client';
 import { cn, timeAgo } from '@/lib/utils';

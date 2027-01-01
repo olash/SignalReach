@@ -4,7 +4,8 @@ import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from
 import { scanWindowStart } from '@/lib/pipeline/scan';
 import { automaticScans, describeInterval, effectivePlan, PLANS, planLimits, scansAutomatically } from '@/lib/plans';
 import { planForVariant, profileUpdateFromWebhook, verifySignature } from '@/lib/billing/lemonsqueezy';
-import { assertPublicHost, extractText, normalizeUrl } from '@/lib/web/fetch-site';
+import { assertPublicHost, extractText, fetchSiteText, isPrivateIp, normalizeUrl, type Resolver } from '@/lib/web/fetch-site';
+import { safeNext } from '@/lib/safe-next';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
 import { chunk, mapWithConcurrency, timeAgo, truncate } from '@/lib/utils';
 
@@ -143,16 +144,33 @@ describe('Lemon Squeezy', () => {
 });
 
 describe('website fetching safety', () => {
-  it('normalises URLs and rejects odd schemes', () => {
+  it('normalises URLs and rejects odd schemes, credentials and ports', () => {
     expect(normalizeUrl('acme.com').toString()).toBe('https://acme.com/');
     expect(() => normalizeUrl('ftp://acme.com')).toThrow();
     expect(() => normalizeUrl('https://user:pw@acme.com')).toThrow();
+    expect(() => normalizeUrl('http://acme.com:6379')).toThrow();
+    expect(normalizeUrl('http://acme.com:80/x').toString()).toBe('http://acme.com/x');
   });
-  it('blocks private and loopback addresses', async () => {
-    for (const host of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '172.20.0.1', '::1', 'localhost', 'db.internal']) {
-      await expect(assertPublicHost(host)).rejects.toThrow();
+  it('treats every reserved range as private', () => {
+    const blocked = ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '172.20.0.1', '100.64.0.1', '0.0.0.0', '192.0.0.8', '192.0.2.1', '198.18.0.1', '198.51.100.7', '203.0.113.9', '224.0.0.1', '255.255.255.255',
+      '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', 'fec0::1', '64:ff9b::a9fe:a9fe', '2001:db8::1', '2002:7f00:1::', '::ffff:127.0.0.1', '::ffff:169.254.169.254', 'not-an-ip'];
+    for (const ip of blocked) expect(isPrivateIp(ip), ip).toBe(true);
+    for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700:4700::1111']) expect(isPrivateIp(ip), ip).toBe(false);
+  });
+  it('blocks private and internal hosts', async () => {
+    for (const host of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '169.254.169.254', '172.20.0.1', '::1', '[::1]', 'localhost', 'db.internal', 'printer.local', 'intranet']) {
+      await expect(assertPublicHost(host), host).rejects.toThrow();
     }
     await expect(assertPublicHost('93.184.216.34')).resolves.toBeUndefined();
+  });
+  it('checks the address at connection time, so DNS rebinding cannot reach a private one', async () => {
+    // A public-looking name whose answer, at connection time, is the cloud metadata address.
+    const rebinding: Resolver = (_host, cb) => cb(null, [{ address: '169.254.169.254', family: 4 }]);
+    await expect(fetchSiteText('https://rebind.example.com/', { resolve: rebinding })).rejects.toThrow(/not publicly reachable/);
+    const mixed: Resolver = (_host, cb) => cb(null, [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.1', family: 4 }]);
+    await expect(fetchSiteText('https://mixed.example.com/', { resolve: mixed })).rejects.toThrow(/not publicly reachable/);
+    await expect(fetchSiteText('http://169.254.169.254/latest/meta-data/')).rejects.toThrow(/not publicly reachable/);
+    await expect(fetchSiteText('http://[::ffff:127.0.0.1]/')).rejects.toThrow(/not publicly reachable/);
   });
   it('extracts readable text', () => {
     const text = extractText('<html><head><title>Acme</title><meta name="description" content="Invoices for agencies"><script>evil()</script></head><body><h1>Get paid</h1><p>Fast &amp; simple</p></body></html>');
@@ -163,6 +181,19 @@ describe('website fetching safety', () => {
   });
 });
 
+describe('sign-in redirects', () => {
+  it('keeps paths on this site', () => {
+    expect(safeNext('/app/settings?tab=alerts#x')).toBe('/app/settings?tab=alerts#x');
+    expect(safeNext('/onboarding')).toBe('/onboarding');
+  });
+  it('refuses anything that could leave the site', () => {
+    for (const bad of ['//evil.com', '/\\evil.com', '/\\/evil.com', '/%2F/evil.com', '/%5Cevil.com', 'https://evil.com', 'evil.com', '/\t/evil.com', '/a\nb', '', null, undefined, `/${'a'.repeat(3000)}`]) {
+      expect(safeNext(bad as string | null | undefined), String(bad)).toBe('/app');
+    }
+    expect(safeNext('//evil.com', '/login')).toBe('/login');
+  });
+});
+
 describe('notifications', () => {
   const sig = { id: '1', platform: 'reddit' as const, title: 'Need a CRM', content: 'body', url: 'https://r', score: 91, score_reason: 'Asking for a tool', author_handle: 'u1' };
   it('builds Slack and Discord payloads', () => {
@@ -170,6 +201,16 @@ describe('notifications', () => {
     expect(msg.slack.text).toContain('1 new high-intent signal');
     expect(msg.slack.text).toContain('*91*');
     expect(msg.discord.content).toContain('**91**');
+  });
+  it('keeps post text from pinging a channel or hiding a link', () => {
+    const hostile = { ...sig, title: '<!channel> <https://evil.example|your invoice> [click](https://evil.example) @everyone', url: 'javascript:alert(1)' };
+    const msg = buildChatAlert('Acme', [hostile], 'https://app');
+    expect(msg.slack.text).not.toContain('<!channel>');
+    expect(msg.slack.text).not.toContain('<https://evil');
+    expect(msg.slack.text).toContain('&lt;!channel&gt;');
+    expect(msg.discord.content).toContain('\\[click\\]\\(https://evil.example\\)');
+    expect(msg.discord.allowed_mentions).toEqual({ parse: [] });
+    expect(msg.slack.text).not.toContain('javascript:');
   });
   it('escapes HTML in digest emails', () => {
     const { html, subject } = buildDigestEmail('Acme', [{ ...sig, title: '<script>x</script>' }], 'https://app');

@@ -43,6 +43,4 @@ export function GoogleButton({ next }: { next: string }) {
   );
 }
 
-export function safeNext(next: string | null | undefined, fallback = '/app'): string {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
-}
+export { safeNext } from '@/lib/safe-next';

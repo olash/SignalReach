@@ -8,8 +8,9 @@ export async function updateProfileName(fullName: string) {
   return run(async () => {
     const name = fullName.trim();
     if (!name || name.length > 120) throw new ActionError('Enter a name up to 120 characters.');
-    const { supabase, user } = await currentUser();
-    const { error } = await supabase.from('profiles').update({ full_name: name }).eq('id', user.id);
+    const { user } = await currentUser();
+    // Browsers can't write to the database; the server writes the signed-in user's own row.
+    const { error } = await createAdminClient().from('profiles').update({ full_name: name }).eq('id', user.id);
     if (error) throw error;
     revalidatePath('/app', 'layout');
     return null;

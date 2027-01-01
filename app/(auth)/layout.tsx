@@ -1,9 +1,12 @@
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { MarkerNote, ScribbleArrow } from '@/components/brand/scribbles';
 import { Logo } from '@/components/logo';
 import { CONVOS, ConvoCard } from '@/components/marketing/board';
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  // Rendered per request so the page's scripts carry the Content-Security-Policy nonce.
+  await connection();
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_1fr]">
       <div className="flex flex-col px-6 py-6 sm:px-10">
