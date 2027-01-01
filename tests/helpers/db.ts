@@ -8,6 +8,7 @@ export function adminClient() {
   });
 }
 
+// A fixed password for throwaway users in the local test database, not a secret.
 export const TEST_PASSWORD = 'correct-horse-battery-staple-42';
 
 /** A client signed in as `email` with TEST_PASSWORD (a fresh, password-only session). */

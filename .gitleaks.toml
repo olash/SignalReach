@@ -1,0 +1,9 @@
+# Secret scanning (CI): gitleaks' built-in rules, plus one known test value.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fixed password for throwaway users in the local test database"
+condition = "AND"
+paths = ['''^tests/''']
+regexes = ['''correct-horse-battery-staple-42''']

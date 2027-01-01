@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminClient, createUser, createWorkspace, signIn } from '../helpers/db';
+import { TEST_PASSWORD, adminClient, createUser, createWorkspace, signIn } from '../helpers/db';
 import { totp } from '../helpers/totp';
 
 // These run against the local Supabase stack (`supabase start`). They check the security
@@ -131,7 +131,7 @@ describe('invites', () => {
     const admin = adminClient();
     const email = `invitee-${Date.now()}@example.com`;
     await admin.from('workspace_invites').insert({ workspace_id: ws.id, email, role: 'member', invited_by: owner.id });
-    const { data: created } = await admin.auth.admin.createUser({ email, password: 'pw-123456789', email_confirm: true });
+    const { data: created } = await admin.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true });
     const { data: membership } = await admin.from('workspace_members').select('role').eq('workspace_id', ws.id).eq('user_id', created.user!.id);
     expect(membership).toEqual([{ role: 'member' }]);
     const { data: invite } = await admin.from('workspace_invites').select('accepted_at').eq('workspace_id', ws.id).single();
