@@ -57,6 +57,19 @@ The target is **Vercel** for the app plus a fresh **Supabase** project for data.
 
    On Vercel Pro you can instead set the scan entry in `vercel.json` to `*/15 * * * *` and skip the Vault secrets.
 
+### Custom domain
+
+1. Add the domain in Vercel → Project → Domains. Then either point the registrar's nameservers at Vercel (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`), or add the A and CNAME records Vercel shows.
+2. In Supabase → Authentication → URL Configuration:
+   - set **Site URL** to the new address;
+   - add `https://<new address>/**` to **Redirect URLs**. Sign-up, magic links and Google sign-in return to the address the visitor is on, and Supabase refuses any address not on this list.
+3. Set `NEXT_PUBLIC_SITE_URL` to the new address and redeploy. Page requests to the production `*.vercel.app` address then redirect to it (`lib/site.ts`). `/api/` and `/auth/` requests don't redirect, so schedulers, webhooks and sign-in links already sent keep working.
+4. Point the database scheduler at it:
+
+   ```sql
+   select vault.update_secret(id, 'https://<new address>') from vault.secrets where name = 'signalreach_site_url';
+   ```
+
 ## 3. AI
 
 Create a Gemini API key in Google AI Studio and set `GEMINI_API_KEY`.
