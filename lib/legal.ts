@@ -6,7 +6,7 @@
  */
 export const LEGAL = {
   product: 'SignalReach',
-  legalName: '',
+  legalName: 'Abdurrahman Sheriff',
   country: '',
   effective: '2 January 2027',
 } as const;
