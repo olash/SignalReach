@@ -16,7 +16,17 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[380px]">{children}</div>
         </div>
-        <p className="text-center text-xs text-muted">By continuing you agree to use SignalReach responsibly and follow each platform&apos;s rules.</p>
+        <p className="text-center text-xs text-muted">
+          By continuing you agree to the{' '}
+          <Link href="/terms" className="font-semibold text-ink underline underline-offset-2">
+            Terms of Service
+          </Link>{' '}
+          and{' '}
+          <Link href="/privacy" className="font-semibold text-ink underline underline-offset-2">
+            Privacy Policy
+          </Link>
+          , and to follow each platform&apos;s rules.
+        </p>
       </div>
       <aside className="relative hidden p-3 lg:block" aria-hidden>
         <div className="relative flex h-full flex-col overflow-hidden rounded-[32px] bg-ink px-12 pb-0 pt-14 text-white">

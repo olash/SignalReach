@@ -4,7 +4,7 @@
 // shows no user content.
 
 /** Paths whose pages render per request and so can carry a nonce. */
-const NONCE_PATHS = ['/app', '/onboarding', '/login', '/signup', '/forgot-password', '/reset-password', '/verify', '/pricing'];
+const NONCE_PATHS = ['/app', '/onboarding', '/login', '/signup', '/forgot-password', '/reset-password', '/verify', '/pricing', '/privacy', '/terms', '/refunds'];
 
 export function usesNonce(path: string): boolean {
   return path === '/' || NONCE_PATHS.some((p) => path === p || path.startsWith(p + '/'));

@@ -34,7 +34,7 @@ async function visit(page: Page, path: string) {
 
 test('public pages load under a nonce policy with no violations', async ({ page }) => {
   const violations = await watchViolations(page);
-  for (const path of ['/', '/pricing', '/login', '/signup', '/forgot-password']) {
+  for (const path of ['/', '/pricing', '/privacy', '/terms', '/refunds', '/login', '/signup', '/forgot-password']) {
     const headers = await visit(page, path);
     expect(headers['content-security-policy'], path).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
     expect(headers['content-security-policy'], path).not.toMatch(/script-src[^;]*'unsafe-inline'/);

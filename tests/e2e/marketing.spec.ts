@@ -19,3 +19,20 @@ test('pricing shows three plans with plan-aware signup links', async ({ page }) 
   await expect(page).toHaveURL(/\/signup\?plan=pro$/);
   await expect(page.getByText(/then upgrade to Pro/)).toBeVisible();
 });
+
+test('legal pages open from the footer while signed out, and sign-in links to them', async ({ page }) => {
+  for (const [link, heading] of [
+    ['Privacy Policy', 'Privacy Policy'],
+    ['Terms of Service', 'Terms of Service'],
+    ['Refund Policy', 'Refund Policy'],
+  ]) {
+    await page.goto('/');
+    await page.getByRole('contentinfo').getByRole('link', { name: link }).click();
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    await expect(page.getByText(/^Effective /)).toBeVisible();
+  }
+  await page.goto('/signup');
+  await page.getByRole('link', { name: 'Terms of Service' }).click();
+  await expect(page).toHaveURL(/\/terms$/);
+});
+

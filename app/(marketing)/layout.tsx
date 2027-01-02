@@ -52,7 +52,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
       </main>
       <footer className="bg-ink text-white">
         <div className="mx-auto max-w-[1240px] px-5 pb-10 pt-16">
-          <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
             <div>
               <p className="max-w-xs font-display text-2xl font-bold leading-tight tracking-[-0.018em]">
                 Find the people already asking. <span className="text-lemon">Reply like a human.</span>
@@ -61,6 +61,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
             <FooterCol title="Product" links={[['How it works', '/#how'], ['Platforms', '/#platforms'], ['Pricing', '/pricing']]} />
             <FooterCol title="Account" links={[['Start free', '/signup'], ['Sign in', '/login'], ['Reset password', '/forgot-password']]} />
             <FooterCol title="Company" links={[...(process.env.NEXT_PUBLIC_CONTACT_EMAIL ? [['Contact', `mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL}`] as [string, string]] : []), ['FAQ', '/#faq']]} />
+            <FooterCol title="Legal" links={[['Privacy Policy', '/privacy'], ['Terms of Service', '/terms'], ['Refund Policy', '/refunds']]} />
           </div>
           <div className="mt-16 overflow-hidden">
             <Wordmark tone="paper" height={200} className="h-auto w-full max-w-none opacity-[0.96]" />
