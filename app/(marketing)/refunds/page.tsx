@@ -38,7 +38,7 @@ export default function RefundsPage() {
 
       <Section title="How to ask">
         <p>
-          Write to <Contact /> from the email address on your account and say which payment you&apos;d like refunded. Refunds are paid by Polar, our
+          Write to <Contact /> from the email address on your account and say which payment you&apos;d like refunded. Refunds are paid by Creem, our
           merchant of record, to the card or account you paid with; how long they take to appear depends on your bank.
         </p>
         <p>

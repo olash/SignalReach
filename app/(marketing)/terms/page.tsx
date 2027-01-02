@@ -62,7 +62,7 @@ export default function TermsPage() {
       <Section title="Payment">
         <ul>
           <li>
-            Paid plans are monthly subscriptions sold by Polar (polar.sh), our merchant of record, which charges you, handles tax and sends invoices. Their
+            Paid plans are monthly subscriptions sold by Creem (creem.io), our merchant of record, which charges you, handles tax and sends invoices. Their
             terms apply to the payment itself.
           </li>
           <li>Subscriptions renew each month until you cancel. You can cancel any time from Billing; you keep your plan until the end of the paid month.</li>
