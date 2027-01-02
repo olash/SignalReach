@@ -35,7 +35,7 @@ export default function PrivacyPage() {
             counts (so we can apply your plan&apos;s limits).
           </li>
           <li>
-            <strong>Billing:</strong> your plan, renewal dates and the customer and subscription references from Lemon Squeezy. We never see or store your
+            <strong>Billing:</strong> your plan, renewal dates and the customer and subscription references from Polar. We never see or store your
             card details.
           </li>
           <li>
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
       <Section title="Why we use it">
         <ul>
           <li>To run SignalReach: find and score posts, write drafts, send the alerts and digests you turn on, and apply your plan.</li>
-          <li>To take payments and keep the records tax law requires (through Lemon Squeezy).</li>
+          <li>To take payments and keep the records tax law requires (through Polar).</li>
           <li>To keep the service secure, stop abuse and fix problems.</li>
           <li>To email you about your account, billing and important changes. We don&apos;t send marketing email without your consent.</li>
         </ul>
@@ -86,8 +86,8 @@ export default function PrivacyPage() {
             <strong>Resend:</strong> sends our emails (sign-in links, digests and alerts).
           </li>
           <li>
-            <strong>Lemon Squeezy:</strong> sells the subscriptions as the merchant of record and handles payments, tax and invoices under its own privacy
-            policy.
+            <strong>Polar (polar.sh):</strong> sells the subscriptions as the merchant of record and handles payments, tax and invoices under its own
+            privacy policy.
           </li>
           <li>
             <strong>Cloudflare Turnstile:</strong> checks the sign-up and sign-in forms for bots.
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
             Copies in backups disappear as the backups expire.
           </li>
           <li>Search results we cache to avoid paying twice for the same search: a few hours at most.</li>
-          <li>Billing records held by Lemon Squeezy: as long as tax law requires.</li>
+          <li>Billing records held by Polar: as long as tax law requires.</li>
         </ul>
       </Section>
 
