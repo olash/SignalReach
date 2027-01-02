@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { secondStepPending } from '@/lib/mfa';
 import { contentSecurityPolicy, newNonce, usesNonce } from '@/lib/security/headers';
+import { canonicalRedirect } from '@/lib/site';
 
 const PROTECTED = ['/app', '/onboarding'];
 const AUTH_PAGES = ['/login', '/signup'];
@@ -11,6 +12,12 @@ const AUTH_PAGES = ['/login', '/signup'];
  * Content-Security-Policy (with a fresh nonce on pages that render per request).
  */
 export async function proxy(request: NextRequest) {
+  const canonical = canonicalRedirect(
+    { host: request.headers.get('host'), pathname: request.nextUrl.pathname, search: request.nextUrl.search },
+    { siteUrl: process.env.NEXT_PUBLIC_SITE_URL, vercelEnv: process.env.VERCEL_ENV },
+  );
+  if (canonical) return NextResponse.redirect(canonical, 308);
+
   const path = request.nextUrl.pathname;
   const nonce = usesNonce(path) ? newNonce() : undefined;
   const csp = contentSecurityPolicy({

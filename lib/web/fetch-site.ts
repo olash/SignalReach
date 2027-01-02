@@ -2,6 +2,7 @@ import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'nod
 import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
+import { env } from '@/lib/env';
 
 // Fetches a user-supplied website so the AI can build an offer profile. Because the URL comes
 // from a user, it must not reach internal infrastructure (SSRF). Every address is checked when
@@ -130,7 +131,7 @@ export function getPage(url: URL, opts: { resolve?: Resolver; timeoutMs?: number
         method: 'GET',
         lookup: guardedLookup(opts.resolve) as never,
         timeout: opts.timeoutMs ?? 10_000,
-        headers: { 'user-agent': 'SignalReachBot/1.0 (+https://signal-reach.vercel.app)', accept: 'text/html,application/xhtml+xml', 'accept-encoding': 'identity' },
+        headers: { 'user-agent': `SignalReachBot/1.0 (+${env.siteUrl()})`, accept: 'text/html,application/xhtml+xml', 'accept-encoding': 'identity' },
       },
       (res) => {
         const status = res.statusCode ?? 0;

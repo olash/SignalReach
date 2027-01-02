@@ -6,6 +6,7 @@ import { automaticScans, describeInterval, effectivePlan, PLANS, planLimits, sca
 import { planForVariant, profileUpdateFromWebhook, verifySignature } from '@/lib/billing/lemonsqueezy';
 import { assertPublicHost, extractText, fetchSiteText, isPrivateIp, normalizeUrl, type Resolver } from '@/lib/web/fetch-site';
 import { safeNext } from '@/lib/safe-next';
+import { canonicalRedirect } from '@/lib/site';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
 import { chunk, mapWithConcurrency, timeAgo, truncate } from '@/lib/utils';
 
@@ -191,6 +192,40 @@ describe('sign-in redirects', () => {
       expect(safeNext(bad as string | null | undefined), String(bad)).toBe('/app');
     }
     expect(safeNext('//evil.com', '/login')).toBe('/login');
+  });
+});
+
+describe('canonical address', () => {
+  const site = 'https://www.trysignalreach.com';
+  const go = (url: string, siteUrl: string | undefined = site, vercelEnv: string | undefined = 'production') =>
+    canonicalRedirect(
+      { host: new URL(url).host, pathname: new URL(url).pathname, search: new URL(url).search },
+      { siteUrl, vercelEnv },
+    )?.toString() ?? null;
+
+  it('sends vercel.app page requests in production to the custom domain, keeping path and query', () => {
+    expect(go('https://signal-reach.vercel.app/pricing?plan=pro')).toBe('https://www.trysignalreach.com/pricing?plan=pro');
+    expect(go('https://signal-reach.vercel.app/')).toBe('https://www.trysignalreach.com/');
+    expect(go('https://Signal-Reach.vercel.app:443/login')).toBe('https://www.trysignalreach.com/login');
+  });
+
+  it('leaves the custom domain, previews and local runs alone', () => {
+    expect(go('https://www.trysignalreach.com/pricing')).toBeNull();
+    expect(go('https://signal-reach-git-feature.vercel.app/pricing', site, 'preview')).toBeNull();
+    expect(go('http://localhost:3000/pricing', site, undefined)).toBeNull();
+  });
+
+  it('does nothing until a custom domain is set', () => {
+    expect(go('https://signal-reach.vercel.app/pricing', 'https://signal-reach.vercel.app')).toBeNull();
+    expect(go('https://signal-reach.vercel.app/pricing', '')).toBeNull();
+    expect(go('https://signal-reach.vercel.app/pricing', 'not a url')).toBeNull();
+    expect(canonicalRedirect({ host: null, pathname: '/', search: '' }, { siteUrl: site, vercelEnv: 'production' })).toBeNull();
+  });
+
+  it('keeps scheduler, webhook and sign-in callback requests on the old address', () => {
+    expect(go('https://signal-reach.vercel.app/api/cron/scan')).toBeNull();
+    expect(go('https://signal-reach.vercel.app/auth/callback?code=abc')).toBeNull();
+    expect(go('https://signal-reach.vercel.app/authors')).toBe('https://www.trysignalreach.com/authors');
   });
 });
 
