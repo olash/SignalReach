@@ -94,15 +94,21 @@ Every plan has the five social platforms and YouTube; Pro and Agency add hiring 
 
 **Measuring lead quality.** `npm run eval:leads` runs the real scan for a few reference workspace profiles against live sources and a *local* Supabase (it refuses any other), then prints each platform's funnel: fetched, set aside and why, scored, inbox, median age, and credits spent. Provider responses are recorded, so `EVAL_MODE=replay` re-runs a tuning change for free. Keep the profiles and results out of the repo (`EVAL_DIR` points at a folder of your own); the header of `scripts/eval-leads.ts` lists the options.
 
-## 5. Billing (Lemon Squeezy)
+## 5. Billing (Polar)
 
-1. Create one product with two monthly subscription variants: **Pro $29** and **Agency $79**. Copy each variant ID into `LEMONSQUEEZY_VARIANT_PRO` and `LEMONSQUEEZY_VARIANT_AGENCY`.
-2. Create an API key (`LEMONSQUEEZY_API_KEY`) and copy your store ID (`LEMONSQUEEZY_STORE_ID`).
-3. Add a webhook:
-   - URL: `https://your-domain.com/api/webhooks/lemonsqueezy`
-   - Events: every `subscription_*` event
-   - Signing secret: put it in `LEMONSQUEEZY_WEBHOOK_SECRET`.
-4. Test mode: make a test purchase. The Billing page should switch plans within seconds, and the "Manage subscription" portal link should appear.
+Polar is the merchant of record: it charges in USD, collects sales tax and VAT, sends invoices and runs the customer portal. Checkouts stay blocked until Polar approves the organization (Finance → Account in the Polar dashboard).
+
+1. Create two monthly subscription products in USD: **SignalReach Pro $29** and **SignalReach Agency $79**. Put their ids in `POLAR_PRODUCT_PRO` and `POLAR_PRODUCT_AGENCY`.
+2. Create an organization access token with the scopes `checkouts:write` and `customer_sessions:write` (Settings → Access tokens) and put it in `POLAR_ACCESS_TOKEN`.
+3. Add a webhook endpoint (Settings → Webhooks):
+   - URL: `https://your-domain.com/api/webhooks/polar`, format **Raw**, API version 2026-10
+   - Events: `subscription.created`, `.updated`, `.active`, `.canceled`, `.uncanceled`, `.revoked`, `.past_due` and `.cycled`
+   - Put the endpoint's signing secret in `POLAR_WEBHOOK_SECRET`.
+4. How it works:
+   - Checkout passes the user's id as Polar's external customer id, so the webhook finds the user without matching emails.
+   - Each event carries the whole subscription, and the handler keeps the newest one (by `modified_at`), so late or repeated deliveries are harmless.
+   - Anyone who already pays changes plan, updates the card or cancels in Polar's portal (**Manage subscription** on the Billing page), so no one pays for two subscriptions.
+5. To test without real money, create the same products in a sandbox organization (sandbox.polar.sh), set `POLAR_ENVIRONMENT=sandbox` with a sandbox token, and pay with the card 4242 4242 4242 4242.
 
 ## 6. Email digest and alerts
 

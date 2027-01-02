@@ -77,14 +77,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"email": string,"full_name": string | null,"id": string,"ls_customer_id": string | null,"ls_portal_url": string | null,"ls_subscription_id": string | null,"ls_variant_id": string | null,"onboarded_at": string | null,"plan": Database["public"]['Enums']["plan_tier"],"plan_ends_at": string | null,"plan_renews_at": string | null,"plan_status": string,"updated_at": string,"effective_plan": Database["public"]['Enums']["plan_tier"] | null
+                    "avatar_url": string | null,"created_at": string,"email": string,"full_name": string | null,"id": string,"onboarded_at": string | null,"plan": Database["public"]['Enums']["plan_tier"],"plan_ends_at": string | null,"plan_renews_at": string | null,"plan_status": string,"polar_customer_id": string | null,"polar_product_id": string | null,"polar_subscription_id": string | null,"polar_synced_at": string | null,"updated_at": string,"effective_plan": Database["public"]['Enums']["plan_tier"] | null
                   }
                   ComputedFields: "effective_plan"
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"email": string,"full_name"?: string | null,"id": string,"ls_customer_id"?: string | null,"ls_portal_url"?: string | null,"ls_subscription_id"?: string | null,"ls_variant_id"?: string | null,"onboarded_at"?: string | null,"plan"?: Database["public"]['Enums']["plan_tier"],"plan_ends_at"?: string | null,"plan_renews_at"?: string | null,"plan_status"?: string,"updated_at"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"email": string,"full_name"?: string | null,"id": string,"onboarded_at"?: string | null,"plan"?: Database["public"]['Enums']["plan_tier"],"plan_ends_at"?: string | null,"plan_renews_at"?: string | null,"plan_status"?: string,"polar_customer_id"?: string | null,"polar_product_id"?: string | null,"polar_subscription_id"?: string | null,"polar_synced_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"email"?: string,"full_name"?: string | null,"id"?: string,"ls_customer_id"?: string | null,"ls_portal_url"?: string | null,"ls_subscription_id"?: string | null,"ls_variant_id"?: string | null,"onboarded_at"?: string | null,"plan"?: Database["public"]['Enums']["plan_tier"],"plan_ends_at"?: string | null,"plan_renews_at"?: string | null,"plan_status"?: string,"updated_at"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"email"?: string,"full_name"?: string | null,"id"?: string,"onboarded_at"?: string | null,"plan"?: Database["public"]['Enums']["plan_tier"],"plan_ends_at"?: string | null,"plan_renews_at"?: string | null,"plan_status"?: string,"polar_customer_id"?: string | null,"polar_product_id"?: string | null,"polar_subscription_id"?: string | null,"polar_synced_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     

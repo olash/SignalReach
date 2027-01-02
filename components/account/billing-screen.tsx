@@ -5,9 +5,9 @@ import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
 import { PricingTable } from '@/components/pricing-table';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonClass } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { startCheckout } from '@/lib/actions/billing';
+import { openBillingPortal, startCheckout } from '@/lib/actions/billing';
 import { PLANS, type PlanTier } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
@@ -29,7 +29,7 @@ export function BillingScreen({
   storedPlan,
   renewsAt,
   endsAt,
-  portalUrl,
+  hasSubscription,
   usage,
   limits,
   billingConfigured,
@@ -41,19 +41,30 @@ export function BillingScreen({
   storedPlan: PlanTier;
   renewsAt: string | null;
   endsAt: string | null;
-  portalUrl: string | null;
+  hasSubscription: boolean;
   usage: { drafts: number; manualScans: number; searches: number; workspaces: number };
   limits: { drafts: number; manualScans: number; searches: number; workspaces: number };
   billingConfigured: boolean;
   intent: 'pro' | 'agency' | null;
   upgraded: boolean;
 }) {
-  const [loading, setLoading] = useState<PlanTier | null>(null);
+  const [loading, setLoading] = useState<PlanTier | 'portal' | null>(null);
   const st = STATUS_LABEL[status] ?? { label: status, tone: 'neutral' as const };
 
   async function checkout(target: 'pro' | 'agency') {
     setLoading(target);
     const res = await startCheckout(target);
+    if (!res.ok) {
+      setLoading(null);
+      toast.error(res.error);
+      return;
+    }
+    window.location.assign(res.data.url);
+  }
+
+  async function portal() {
+    setLoading('portal');
+    const res = await openBillingPortal();
     if (!res.ok) {
       setLoading(null);
       toast.error(res.error);
@@ -105,10 +116,10 @@ export function BillingScreen({
                       : `$${PLANS[plan].priceMonthly}/month`}
               </p>
               {status === 'past_due' && <p className="mt-2 rounded-xl bg-peach-soft px-3 py-2 text-[13px] font-medium text-ink">Your last payment failed. Update your card to keep your plan.</p>}
-              {portalUrl && (
-                <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm', 'mt-4')}>
+              {hasSubscription && (
+                <Button variant="secondary" size="sm" className="mt-4" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
                   Manage subscription &amp; invoices <ArrowSquareOut className="h-4 w-4" weight="bold" />
-                </a>
+                </Button>
               )}
             </CardBody>
           </Card>
@@ -133,19 +144,19 @@ export function BillingScreen({
                   Current plan
                 </Button>
               ) : tier === 'free' ? (
-                portalUrl ? (
-                  <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('ghost', 'md', 'w-full')}>
+                hasSubscription && plan !== 'free' ? (
+                  <Button variant="ghost" className="w-full" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
                     Cancel in portal
-                  </a>
+                  </Button>
                 ) : (
                   <Button variant="ghost" className="w-full" disabled>
                     Free
                   </Button>
                 )
-              ) : plan !== 'free' && portalUrl ? (
-                <a href={portalUrl} target="_blank" rel="noopener noreferrer" className={buttonClass(tier === 'pro' ? 'lemon' : 'primary', 'md', 'w-full')}>
+              ) : plan !== 'free' && hasSubscription ? (
+                <Button variant={tier === 'pro' ? 'lemon' : 'primary'} className="w-full" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
                   Switch in portal
-                </a>
+                </Button>
               ) : (
                 <Button
                   variant={tier === 'pro' ? 'lemon' : 'primary'}

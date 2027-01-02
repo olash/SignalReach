@@ -1,9 +1,8 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { createHmac } from 'node:crypto';
 import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from '@/lib/pipeline/matching';
 import { scanWindowStart } from '@/lib/pipeline/scan';
 import { automaticScans, describeInterval, effectivePlan, PLANS, planLimits, scansAutomatically } from '@/lib/plans';
-import { planForVariant, profileUpdateFromWebhook, verifySignature } from '@/lib/billing/lemonsqueezy';
+import { planForProduct, planStatus, profileUpdateFromSubscription, shouldApply, type PolarSubscription } from '@/lib/billing/polar';
 import { assertPublicHost, extractText, fetchSiteText, isPrivateIp, normalizeUrl, type Resolver } from '@/lib/web/fetch-site';
 import { safeNext } from '@/lib/safe-next';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
@@ -111,35 +110,76 @@ describe('plans', () => {
   });
 });
 
-describe('Lemon Squeezy', () => {
-  it('verifies webhook signatures', () => {
-    const body = '{"meta":{}}';
-    const sig = createHmac('sha256', 'shh').update(body).digest('hex');
-    expect(verifySignature(body, sig, 'shh')).toBe(true);
-    expect(verifySignature(body, sig, 'wrong')).toBe(false);
-    expect(verifySignature(body, null, 'shh')).toBe(false);
-    expect(verifySignature(body, 'short', 'shh')).toBe(false);
+const PRO = '11111111-1111-4111-8111-111111111111';
+const AGENCY = '22222222-2222-4222-8222-222222222222';
+
+function polarSub(over: Partial<PolarSubscription> = {}): PolarSubscription {
+  return {
+    id: 'sub_1',
+    status: 'active',
+    product_id: PRO,
+    customer_id: 'cus_1',
+    cancel_at_period_end: false,
+    current_period_end: '2027-02-02T00:00:00Z',
+    ends_at: null,
+    ended_at: null,
+    created_at: '2027-01-02T00:00:00Z',
+    modified_at: '2027-01-02T00:00:05Z',
+    customer: { external_id: 'u1', email: 'a@b.co' },
+    ...over,
+  };
+}
+
+describe('Polar billing', () => {
+  it('maps products to plans', () => {
+    vi.stubEnv('POLAR_PRODUCT_PRO', PRO);
+    vi.stubEnv('POLAR_PRODUCT_AGENCY', AGENCY);
+    expect(planForProduct(PRO)).toBe('pro');
+    expect(planForProduct(AGENCY)).toBe('agency');
+    expect(planForProduct('something-else')).toBeNull();
+    expect(planForProduct(null)).toBeNull();
   });
-  it('maps variants to plans and builds profile updates', () => {
-    vi.stubEnv('LEMONSQUEEZY_VARIANT_PRO', '111');
-    vi.stubEnv('LEMONSQUEEZY_VARIANT_AGENCY', '222');
-    expect(planForVariant(111)).toBe('pro');
-    expect(planForVariant('222')).toBe('agency');
-    expect(planForVariant(999)).toBeNull();
-    const update = profileUpdateFromWebhook({
-      meta: { event_name: 'subscription_cancelled', custom_data: { user_id: 'u1' } },
-      data: {
-        id: '555',
-        type: 'subscriptions',
-        attributes: { status: 'cancelled', variant_id: 222, customer_id: 9, ends_at: '2027-01-15T00:00:00Z', urls: { customer_portal: 'https://portal' } },
-      },
-    });
-    expect(update).toMatchObject({ plan: 'agency', plan_status: 'cancelled', plan_ends_at: '2027-01-15T00:00:00Z', ls_subscription_id: '555', ls_portal_url: 'https://portal' });
+
+  it('maps Polar statuses onto the plan statuses effectivePlan understands', () => {
+    expect(planStatus({ status: 'active', cancel_at_period_end: false })).toBe('active');
+    expect(planStatus({ status: 'active', cancel_at_period_end: true })).toBe('cancelled');
+    expect(planStatus({ status: 'trialing', cancel_at_period_end: false })).toBe('on_trial');
+    expect(planStatus({ status: 'past_due', cancel_at_period_end: false })).toBe('past_due');
+    expect(planStatus({ status: 'unpaid', cancel_at_period_end: false })).toBe('unpaid');
+    expect(planStatus({ status: 'canceled', cancel_at_period_end: false })).toBe('expired');
   });
-  it('downgrades when the variant is unknown', () => {
-    vi.stubEnv('LEMONSQUEEZY_VARIANT_PRO', '111');
-    const update = profileUpdateFromWebhook({ meta: { event_name: 'subscription_updated' }, data: { id: '1', type: 'subscriptions', attributes: { status: 'active', variant_id: 42 } } });
-    expect(update.plan).toBe('free');
+
+  it('builds profile updates that keep, end or drop the plan', () => {
+    vi.stubEnv('POLAR_PRODUCT_PRO', PRO);
+    vi.stubEnv('POLAR_PRODUCT_AGENCY', AGENCY);
+    const now = new Date('2027-01-10T00:00:00Z');
+
+    const active = profileUpdateFromSubscription(polarSub());
+    expect(active).toMatchObject({ plan: 'pro', plan_status: 'active', plan_renews_at: '2027-02-02T00:00:00Z', plan_ends_at: null, polar_subscription_id: 'sub_1', polar_customer_id: 'cus_1', polar_product_id: PRO });
+    expect(effectivePlan(active, now)).toBe('pro');
+
+    // Cancelled at period end: keeps the plan until then, with no renewal date.
+    const cancelling = profileUpdateFromSubscription(polarSub({ product_id: AGENCY, cancel_at_period_end: true, ends_at: '2027-02-02T00:00:00Z' }));
+    expect(cancelling).toMatchObject({ plan: 'agency', plan_status: 'cancelled', plan_renews_at: null, plan_ends_at: '2027-02-02T00:00:00Z' });
+    expect(effectivePlan(cancelling, now)).toBe('agency');
+    expect(effectivePlan(cancelling, new Date('2027-02-03T00:00:00Z'))).toBe('free');
+
+    const revoked = profileUpdateFromSubscription(polarSub({ status: 'canceled', ended_at: '2027-01-09T00:00:00Z' }));
+    expect(revoked).toMatchObject({ plan: 'pro', plan_status: 'expired', plan_ends_at: '2027-01-09T00:00:00Z' });
+    expect(effectivePlan(revoked, now)).toBe('free');
+
+    expect(effectivePlan(profileUpdateFromSubscription(polarSub({ product_id: 'unknown' })), now)).toBe('free');
+  });
+
+  it('skips stale and unrelated events', () => {
+    const stored = { polar_subscription_id: 'sub_1', polar_synced_at: '2027-01-05T00:00:00Z' };
+    expect(shouldApply({ polar_subscription_id: null, polar_synced_at: null }, polarSub(), 'active')).toBe(true);
+    // An older copy of the same subscription arriving late.
+    expect(shouldApply(stored, polarSub({ modified_at: '2027-01-04T00:00:00Z' }), 'expired')).toBe(false);
+    expect(shouldApply(stored, polarSub({ modified_at: '2027-01-06T00:00:00Z' }), 'expired')).toBe(true);
+    // A different subscription: a new paid one takes over, an old one ending doesn't downgrade.
+    expect(shouldApply(stored, polarSub({ id: 'sub_2' }), 'active')).toBe(true);
+    expect(shouldApply(stored, polarSub({ id: 'sub_0' }), 'expired')).toBe(false);
   });
 });
 
