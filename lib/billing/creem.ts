@@ -122,6 +122,23 @@ export async function changePlan(subscriptionId: string, plan: PaidPlan): Promis
   return creemSubscription.parse(data);
 }
 
+/**
+ * Cancels at the end of the paid period whatever the store's default is, so the customer keeps
+ * the plan they paid for (as the pricing page promises) and isn't charged again.
+ */
+export async function cancelAtPeriodEnd(subscriptionId: string): Promise<CreemSubscription> {
+  const data = await creemFetch(`/v1/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
+    body: { mode: 'scheduled', onExecute: 'cancel' },
+  });
+  return creemSubscription.parse(data);
+}
+
+/** Undoes a scheduled cancellation: the subscription renews as before. */
+export async function resumeSubscription(subscriptionId: string): Promise<CreemSubscription> {
+  const data = await creemFetch(`/v1/subscriptions/${encodeURIComponent(subscriptionId)}/resume`);
+  return creemSubscription.parse(data);
+}
+
 /** The subscription events the webhook endpoint subscribes to, besides checkout.completed. */
 export const SUBSCRIPTION_EVENTS = new Set([
   'subscription.active',

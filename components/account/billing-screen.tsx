@@ -8,7 +8,7 @@ import { PricingTable } from '@/components/pricing-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { openBillingPortal, startCheckout } from '@/lib/actions/billing';
+import { cancelPlan, openBillingPortal, resumePlan, startCheckout } from '@/lib/actions/billing';
 import { PLANS, type PlanTier } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
@@ -50,7 +50,7 @@ export function BillingScreen({
   upgraded: boolean;
 }) {
   const router = useRouter();
-  const [loading, setLoading] = useState<PlanTier | 'portal' | null>(null);
+  const [loading, setLoading] = useState<PlanTier | 'portal' | 'cancel' | 'resume' | null>(null);
   const st = STATUS_LABEL[status] ?? { label: status, tone: 'neutral' as const };
 
   async function checkout(target: 'pro' | 'agency') {
@@ -74,6 +74,32 @@ export function BillingScreen({
     }
     setLoading(null);
     toast.success(`You're now on ${PLANS[target].name}.`);
+    router.refresh();
+  }
+
+  async function cancel() {
+    const until = fmtDate(renewsAt) ?? 'the end of this billing period';
+    if (!window.confirm(`Cancel ${PLANS[plan].name}? You keep it until ${until}, then move to Free. You won't be charged again.`)) return;
+    setLoading('cancel');
+    const res = await cancelPlan();
+    setLoading(null);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Cancelled. You keep ${PLANS[plan].name} until ${fmtDate(res.data.endsAt) ?? until}.`);
+    router.refresh();
+  }
+
+  async function resume() {
+    setLoading('resume');
+    const res = await resumePlan();
+    setLoading(null);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`${PLANS[plan].name} will renew as usual.`);
     router.refresh();
   }
 
@@ -132,9 +158,16 @@ export function BillingScreen({
               </p>
               {status === 'past_due' && <p className="mt-2 rounded-xl bg-peach-soft px-3 py-2 text-[13px] font-medium text-ink">Your last payment failed. Update your card to keep your plan.</p>}
               {hasSubscription && (
-                <Button variant="secondary" size="sm" className="mt-4" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
-                  Manage subscription &amp; invoices <ArrowSquareOut className="h-4 w-4" weight="bold" />
-                </Button>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {plan !== 'free' && status === 'cancelled' && (
+                    <Button size="sm" variant="lemon" onClick={resume} loading={loading === 'resume'} disabled={!billingConfigured} data-testid="resume-plan">
+                      Resume {PLANS[plan].name}
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="sm" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
+                    Manage subscription &amp; invoices <ArrowSquareOut className="h-4 w-4" weight="bold" />
+                  </Button>
+                </div>
               )}
             </CardBody>
           </Card>
@@ -160,9 +193,15 @@ export function BillingScreen({
                 </Button>
               ) : tier === 'free' ? (
                 hasSubscription && plan !== 'free' ? (
-                  <Button variant="ghost" className="w-full" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
-                    Cancel in portal
-                  </Button>
+                  status === 'cancelled' ? (
+                    <Button variant="ghost" className="w-full" disabled>
+                      {endsAt ? `Free from ${fmtDate(endsAt)}` : 'Free when your plan ends'}
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" className="w-full" onClick={cancel} loading={loading === 'cancel'} disabled={!billingConfigured} data-testid="cancel-plan">
+                      Cancel plan
+                    </Button>
+                  )
                 ) : (
                   <Button variant="ghost" className="w-full" disabled>
                     Free

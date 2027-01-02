@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from '@/lib/pipeline/matching';
 import { scanWindowStart } from '@/lib/pipeline/scan';
 import { automaticScans, describeInterval, effectivePlan, PLANS, planLimits, scansAutomatically } from '@/lib/plans';
-import { creemSubscription, planForProduct, planStatus, profileUpdateFromSubscription, shouldApply, verifyWebhook, type CreemSubscription } from '@/lib/billing/creem';
+import { cancelAtPeriodEnd, changePlan, creemSubscription, planForProduct, resumeSubscription, planStatus, profileUpdateFromSubscription, shouldApply, verifyWebhook, type CreemSubscription } from '@/lib/billing/creem';
 import { assertPublicHost, extractText, fetchSiteText, isPrivateIp, normalizeUrl, type Resolver } from '@/lib/web/fetch-site';
 import { safeNext } from '@/lib/safe-next';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
@@ -144,6 +144,45 @@ describe('Creem billing', () => {
     expect(planForProduct(AGENCY_ID)).toBe('agency');
     expect(planForProduct('something-else')).toBeNull();
     expect(planForProduct(null)).toBeNull();
+  });
+
+  it('asks Creem to cancel at the period end, resume and switch plans on the same subscription', async () => {
+    stubProducts();
+    vi.stubEnv('CREEM_API_KEY', 'creem_test_key');
+    vi.stubEnv('CREEM_ENVIRONMENT', 'test');
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ id: 'sub_1', status: 'scheduled_cancel', product: PRO_ID, customer: 'cust_1', updated_at: '2027-01-03T00:00:00Z' }), { status: 200 });
+    });
+    try {
+      expect((await cancelAtPeriodEnd('sub_1')).status).toBe('scheduled_cancel');
+      await resumeSubscription('sub_1');
+      await changePlan('sub_1', 'agency');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(calls.map((c) => [c.init.method, c.url])).toEqual([
+      ['POST', 'https://test-api.creem.io/v1/subscriptions/sub_1/cancel'],
+      ['POST', 'https://test-api.creem.io/v1/subscriptions/sub_1/resume'],
+      ['POST', 'https://test-api.creem.io/v1/subscriptions/sub_1/upgrade'],
+    ]);
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ mode: 'scheduled', onExecute: 'cancel' });
+    expect(calls[1].init.body).toBeUndefined();
+    expect(JSON.parse(calls[2].init.body as string)).toEqual({ product_id: AGENCY_ID, update_behavior: 'proration-charge-immediately' });
+    expect(new Headers(calls[0].init.headers).get('x-api-key')).toBe('creem_test_key');
+  });
+
+  it('keeps Creem error details out of what the customer sees', async () => {
+    vi.stubEnv('CREEM_API_KEY', 'creem_test_key');
+    vi.stubGlobal('fetch', async () => new Response('{"message":"internal detail"}', { status: 400 }));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expect(cancelAtPeriodEnd('sub_1')).rejects.toThrow('The payment provider returned an error (400).');
+    } finally {
+      vi.unstubAllGlobals();
+      log.mockRestore();
+    }
   });
 
   it('maps Creem statuses onto the plan statuses effectivePlan understands', () => {

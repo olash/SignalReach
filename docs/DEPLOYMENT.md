@@ -100,6 +100,7 @@ Creem is the merchant of record: it charges in USD, collects sales tax and VAT, 
 
 1. Create two monthly subscription products in USD: **SignalReach Pro $29** and **SignalReach Agency $79**. Put their ids in `CREEM_PRODUCT_PRO` and `CREEM_PRODUCT_AGENCY`.
 2. Create an API key (Developers → API keys) and put it in `CREEM_API_KEY`.
+   - In the store's billing settings, set cancellations to take effect **at the end of the billing period**. The Billing page's own **Cancel plan** button always cancels that way, but the cancel button in Creem's customer portal follows this setting, and the pricing page promises customers keep what they paid for.
 3. Add a webhook endpoint (Developers → Webhooks):
    - URL: `https://your-domain.com/api/webhooks/creem`
    - Events: `checkout.completed`, and `subscription.active`, `.paid`, `.update`, `.trialing`, `.scheduled_cancel`, `.canceled`, `.expired`, `.past_due`, `.unpaid` and `.paused`
@@ -107,9 +108,10 @@ Creem is the merchant of record: it charges in USD, collects sales tax and VAT, 
 4. How it works:
    - Checkout puts the user's id in `metadata.user_id` and `request_id`, so the webhook finds the user without matching emails. It falls back to the stored subscription id, then the customer id, then the email.
    - Each event carries the whole subscription, and the handler keeps the newest one (by `updated_at`), so late or repeated deliveries are harmless.
-   - A customer who cancels keeps the plan until the end of the period (`scheduled_cancel`). `canceled` and `expired` end it.
-   - Anyone who already pays switches plan on the Billing page, which moves the same subscription to the other product with proration, so no one pays for two subscriptions. The card, invoices and cancelling are in Creem's portal (**Manage subscription**).
-5. To test without real money, switch the Creem dashboard to test mode, create the same products and webhook there, set `CREEM_ENVIRONMENT=test` with a test-mode key, and pay with the card 4242 4242 4242 4242.
+   - **Cancel plan** on the Billing page cancels at the end of the period (`scheduled_cancel`): the plan stays until then and nothing more is charged. **Resume** takes it back. `canceled` and `expired` end the plan.
+   - Anyone who already pays switches plan on the Billing page, which moves the same subscription to the other product with proration, so no one pays for two subscriptions. The card and invoices are in Creem's portal (**Manage subscription**).
+   - Creem signs deliveries with the `creem-signature` header today; the handler also accepts Standard Webhooks headers in case that changes.
+5. To test without real money, switch the Creem dashboard to test mode, create the same products and webhook there, set `CREEM_ENVIRONMENT=test` with a test-mode key, and pay with the test card 4111 1111 1111 1111 (any future expiry, any CVC). Test mode has its own billing settings, so set the cancellation timing there too.
 
 ## 6. Email digest and alerts
 
