@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { BillingScreen } from '@/components/account/billing-screen';
 import { getAccount } from '@/lib/auth';
-import { isBillingConfigured } from '@/lib/billing/polar';
+import { isBillingConfigured } from '@/lib/billing/creem';
 import { getUsage } from '@/lib/usage';
 
 export const metadata: Metadata = { title: 'Billing' };
@@ -17,7 +17,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       storedPlan={profile.plan}
       renewsAt={profile.plan_renews_at}
       endsAt={profile.plan_ends_at}
-      hasSubscription={!!profile.polar_customer_id}
+      hasSubscription={!!profile.creem_customer_id}
       usage={{ ...usage, workspaces: workspaces.filter((w) => w.owner_id === user.id).length }}
       limits={{ drafts: limits.draftsPerMonth, manualScans: limits.manualScansPerMonth, searches: limits.searchesPerMonth, workspaces: limits.workspaces }}
       billingConfigured={isBillingConfigured()}

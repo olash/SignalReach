@@ -3,115 +3,145 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { effectivePlan } from '@/lib/plans';
 import { adminClient, createUser, createWorkspace } from '../helpers/db';
 
-const SECRET = 'polar_whs_test_secret';
-const PRO = '11111111-1111-4111-8111-111111111111';
-const AGENCY = '22222222-2222-4222-8222-222222222222';
+const KEY = Buffer.from('creem-test-signing-key-0123456789');
+const SECRET = `whsec_${KEY.toString('base64')}`;
+const PRO = 'prod_test_pro';
+const AGENCY = 'prod_test_agency';
 
 beforeAll(() => {
-  process.env.POLAR_WEBHOOK_SECRET = SECRET;
-  process.env.POLAR_PRODUCT_PRO = PRO;
-  process.env.POLAR_PRODUCT_AGENCY = AGENCY;
+  process.env.CREEM_WEBHOOK_SECRET = SECRET;
+  process.env.CREEM_PRODUCT_PRO = PRO;
+  process.env.CREEM_PRODUCT_AGENCY = AGENCY;
   process.env.CRON_SECRET = 'cron_test_secret';
 });
 
-function subscriptionEvent(type: string, sub: Record<string, unknown>) {
+function subscription(over: Record<string, unknown>) {
   return {
-    type,
-    timestamp: new Date().toISOString(),
-    api_version: '2026-10',
-    data: {
-      status: 'active',
-      product_id: PRO,
-      customer_id: 'cus_test',
-      cancel_at_period_end: false,
-      current_period_end: '2099-02-01T00:00:00Z',
-      ends_at: null,
-      ended_at: null,
-      created_at: '2027-01-02T00:00:00Z',
-      modified_at: '2027-01-02T00:00:00Z',
-      customer: { external_id: null, email: null },
-      ...sub,
-    },
+    object: 'subscription',
+    status: 'active',
+    product: { id: PRO, name: 'SignalReach Pro' },
+    customer: { id: 'cust_test', email: 'nobody@example.com' },
+    collection_method: 'charge_automatically',
+    current_period_start_date: '2027-01-02T00:00:00.000Z',
+    current_period_end_date: '2099-02-01T00:00:00.000Z',
+    canceled_at: null,
+    created_at: '2027-01-02T00:00:00.000Z',
+    updated_at: '2027-01-02T00:00:00.000Z',
+    ...over,
   };
 }
 
-/** Signs like Polar does (Standard Webhooks): base64 HMAC-SHA256 of "id.timestamp.body". */
-async function postWebhook(body: unknown, opts: { secret?: string; timestamp?: number } = {}) {
-  const { POST } = await import('@/app/api/webhooks/polar/route');
+const event = (eventType: string, object: unknown) => ({ id: `evt_${Math.random().toString(36).slice(2)}`, eventType, created_at: Date.now(), object });
+
+/** Signs like Creem does: Standard Webhooks by default, or the older creem-signature header. */
+async function postWebhook(body: unknown, opts: { key?: Buffer; timestamp?: number; legacy?: string } = {}) {
+  const { POST } = await import('@/app/api/webhooks/creem/route');
   const raw = JSON.stringify(body);
-  const id = `msg_${Math.random().toString(36).slice(2)}`;
-  const ts = opts.timestamp ?? Math.floor(Date.now() / 1000);
-  const sig = createHmac('sha256', opts.secret ?? SECRET).update(`${id}.${ts}.${raw}`).digest('base64');
-  return POST(
-    new Request('http://localhost/api/webhooks/polar', {
-      method: 'POST',
-      body: raw,
-      headers: { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': String(ts), 'webhook-signature': `v1,${sig}` },
-    }),
-  );
+  let headers: Record<string, string>;
+  if (opts.legacy) {
+    headers = { 'creem-signature': createHmac('sha256', opts.legacy).update(raw).digest('hex') };
+  } else {
+    const id = `msg_${Math.random().toString(36).slice(2)}`;
+    const ts = opts.timestamp ?? Math.floor(Date.now() / 1000);
+    const sig = createHmac('sha256', opts.key ?? KEY).update(`${id}.${ts}.${raw}`).digest('base64');
+    headers = { 'webhook-id': id, 'webhook-timestamp': String(ts), 'webhook-signature': `v1,${sig}` };
+  }
+  return POST(new Request('http://localhost/api/webhooks/creem', { method: 'POST', body: raw, headers: { 'content-type': 'application/json', ...headers } }));
 }
 
-const billingColumns = 'plan, plan_status, plan_renews_at, plan_ends_at, polar_subscription_id, polar_customer_id, polar_product_id';
+const billingColumns = 'plan, plan_status, plan_renews_at, plan_ends_at, creem_subscription_id, creem_customer_id, creem_product_id';
 
-describe('Polar webhook', () => {
+describe('Creem webhook', () => {
   it('rejects a bad signature or an old timestamp and changes nothing', async () => {
     const u = await createUser();
-    const event = subscriptionEvent('subscription.active', { id: `sub-${u.id}`, customer: { external_id: u.id, email: null } });
-    expect((await postWebhook(event, { secret: 'wrong-secret' })).status).toBe(403);
-    expect((await postWebhook(event, { timestamp: Math.floor(Date.now() / 1000) - 3600 })).status).toBe(403);
+    const e = event('subscription.active', subscription({ id: `sub-${u.id}`, metadata: { user_id: u.id } }));
+    expect((await postWebhook(e, { key: Buffer.from('wrong-key') })).status).toBe(403);
+    expect((await postWebhook(e, { timestamp: Math.floor(Date.now() / 1000) - 3600 })).status).toBe(403);
+    expect((await postWebhook(e, { legacy: 'not-the-secret' })).status).toBe(403);
     const { data } = await adminClient().from('profiles').select('plan').eq('id', u.id).single();
     expect(data?.plan).toBe('free');
   });
 
-  it('upgrades on subscription.active, follows plan changes, cancel, uncancel and revoke', async () => {
+  it('upgrades on checkout, follows plan changes, scheduled cancel and the end of the subscription', async () => {
     const u = await createUser();
     const db = adminClient();
     const subId = `sub-${u.id}`;
-    const base = { id: subId, customer: { external_id: u.id, email: null } };
 
-    let res = await postWebhook(subscriptionEvent('subscription.active', { ...base, modified_at: '2027-01-02T00:00:01Z' }));
+    // The checkout carries our user id; its embedded subscription may not.
+    let res = await postWebhook(
+      event('checkout.completed', {
+        id: 'ch_1',
+        object: 'checkout',
+        status: 'completed',
+        request_id: u.id,
+        metadata: { user_id: u.id },
+        customer: { id: 'cust_test', email: 'someone-else@example.com' },
+        subscription: subscription({ id: subId, updated_at: '2027-01-02T00:00:01.000Z' }),
+      }),
+    );
     expect(res.status).toBe(202);
     let { data: p } = await db.from('profiles').select(billingColumns).eq('id', u.id).single();
-    expect(p).toMatchObject({ plan: 'pro', plan_status: 'active', polar_subscription_id: subId, polar_customer_id: 'cus_test', polar_product_id: PRO });
+    expect(p).toMatchObject({ plan: 'pro', plan_status: 'active', creem_subscription_id: subId, creem_customer_id: 'cust_test', creem_product_id: PRO });
 
-    // Switched to Agency in the portal.
-    await postWebhook(subscriptionEvent('subscription.updated', { ...base, product_id: AGENCY, modified_at: '2027-01-03T00:00:00Z' }));
+    // Later events find the user by the stored subscription id.
+    await postWebhook(event('subscription.update', subscription({ id: subId, product: { id: AGENCY }, updated_at: '2027-01-03T00:00:00.000Z' })));
     ({ data: p } = await db.from('profiles').select(billingColumns).eq('id', u.id).single());
     expect(p?.plan).toBe('agency');
 
-    // A late copy of the first event doesn't undo the switch.
-    res = await postWebhook(subscriptionEvent('subscription.active', { ...base, modified_at: '2027-01-02T00:00:01Z' }));
+    // A late copy of an earlier event doesn't undo the switch (and the older header still works).
+    res = await postWebhook(event('subscription.active', subscription({ id: subId, updated_at: '2027-01-02T00:00:01.000Z' })), { legacy: SECRET });
     expect(res.status).toBe(202);
     ({ data: p } = await db.from('profiles').select(billingColumns).eq('id', u.id).single());
     expect(p?.plan).toBe('agency');
 
     // Cancelled at period end: still Agency until then.
-    await postWebhook(subscriptionEvent('subscription.canceled', { ...base, product_id: AGENCY, cancel_at_period_end: true, ends_at: '2099-02-01T00:00:00Z', modified_at: '2027-01-04T00:00:00Z' }));
+    await postWebhook(event('subscription.scheduled_cancel', subscription({ id: subId, product: { id: AGENCY }, status: 'scheduled_cancel', updated_at: '2027-01-04T00:00:00.000Z' })));
     ({ data: p } = await db.from('profiles').select(billingColumns).eq('id', u.id).single());
-    expect(p).toMatchObject({ plan: 'agency', plan_status: 'cancelled' });
+    expect(p).toMatchObject({ plan: 'agency', plan_status: 'cancelled', plan_ends_at: '2099-02-01T00:00:00+00:00' });
     expect(effectivePlan(p!)).toBe('agency');
 
-    await postWebhook(subscriptionEvent('subscription.uncanceled', { ...base, product_id: AGENCY, modified_at: '2027-01-05T00:00:00Z' }));
+    // Resumed.
+    await postWebhook(event('subscription.active', subscription({ id: subId, product: { id: AGENCY }, updated_at: '2027-01-05T00:00:00.000Z' })));
     ({ data: p } = await db.from('profiles').select(billingColumns).eq('id', u.id).single());
     expect(p).toMatchObject({ plan: 'agency', plan_status: 'active' });
 
-    // Revoked (ended): back to Free. Later events can find the user by the stored subscription id.
-    await postWebhook(subscriptionEvent('subscription.revoked', { id: subId, product_id: AGENCY, status: 'canceled', ended_at: '2027-01-06T00:00:00Z', modified_at: '2027-01-06T00:00:00Z' }));
+    // Ended: back to Free.
+    await postWebhook(
+      event('subscription.canceled', subscription({ id: subId, product: { id: AGENCY }, status: 'canceled', canceled_at: '2027-01-06T00:00:00.000Z', updated_at: '2027-01-06T00:00:00.000Z' })),
+    );
     ({ data: p } = await db.from('profiles').select(billingColumns).eq('id', u.id).single());
     expect(p?.plan_status).toBe('expired');
     expect(effectivePlan(p!)).toBe('free');
   });
 
-  it('acknowledges events it does not act on', async () => {
-    expect((await postWebhook({ type: 'order.paid', timestamp: new Date().toISOString(), api_version: '2026-10', data: { id: 'ord_1' } })).status).toBe(202);
-    expect((await postWebhook({ type: 'not.a.real.event', data: {} })).status).toBe(202);
-    // No matching user: acknowledged, so Polar doesn't keep retrying and disable the endpoint.
-    expect((await postWebhook(subscriptionEvent('subscription.active', { id: 'sub-nobody' }))).status).toBe(202);
-    // An unpaid checkout grants nothing.
+  it('finds the user by the email on the subscription when nothing else matches', async () => {
     const u = await createUser();
-    await postWebhook(subscriptionEvent('subscription.created', { id: `sub-${u.id}`, status: 'incomplete', customer: { external_id: u.id, email: null } }));
-    const { data } = await adminClient().from('profiles').select('plan').eq('id', u.id).single();
-    expect(data?.plan).toBe('free');
+    const db = adminClient();
+    const { data: profile } = await db.from('profiles').select('email').eq('id', u.id).single();
+    await postWebhook(event('subscription.active', subscription({ id: `sub-mail-${u.id}`, customer: { id: `cust-${u.id}`, email: profile!.email.toUpperCase() } })));
+    const { data } = await db.from('profiles').select('plan, creem_customer_id').eq('id', u.id).single();
+    expect(data).toMatchObject({ plan: 'pro', creem_customer_id: `cust-${u.id}` });
+  });
+
+  it('acknowledges events it does not act on and refuses malformed ones', async () => {
+    expect((await postWebhook(event('refund.created', { id: 'ref_1' }))).status).toBe(202);
+    expect((await postWebhook(event('not.a.real.event', {}))).status).toBe(202);
+    // A one-time checkout without a subscription.
+    expect((await postWebhook(event('checkout.completed', { id: 'ch_2', subscription: null }))).status).toBe(202);
+    // No matching user: acknowledged, so Creem doesn't keep retrying.
+    expect((await postWebhook(event('subscription.active', subscription({ id: 'sub-nobody' })))).status).toBe(202);
+    expect((await postWebhook(event('subscription.active', { id: 'sub-broken' }))).status).toBe(400);
+    expect((await postWebhook({ hello: 'world' })).status).toBe(400);
+  });
+
+  it('refuses everything while no secret is configured', async () => {
+    const saved = process.env.CREEM_WEBHOOK_SECRET;
+    delete process.env.CREEM_WEBHOOK_SECRET;
+    try {
+      expect((await postWebhook(event('subscription.active', subscription({ id: 'sub-x' })))).status).toBe(500);
+    } finally {
+      process.env.CREEM_WEBHOOK_SECRET = saved;
+    }
   });
 });
 

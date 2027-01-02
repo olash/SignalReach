@@ -56,12 +56,12 @@ export const env = {
   blueskyIdentifier: () => read('BLUESKY_IDENTIFIER'),
   blueskyAppPassword: () => read('BLUESKY_APP_PASSWORD'),
 
-  /** Polar organization access token (scopes: checkouts:write, customer_sessions:write). */
-  polarAccessToken: () => read('POLAR_ACCESS_TOKEN'),
-  polarWebhookSecret: () => read('POLAR_WEBHOOK_SECRET'),
-  polarEnvironment: (): 'production' | 'sandbox' => (read('POLAR_ENVIRONMENT') === 'sandbox' ? 'sandbox' : 'production'),
-  polarProductPro: () => read('POLAR_PRODUCT_PRO'),
-  polarProductAgency: () => read('POLAR_PRODUCT_AGENCY'),
+  /** Creem API key (live or test, matching CREEM_ENVIRONMENT). */
+  creemApiKey: () => read('CREEM_API_KEY'),
+  creemWebhookSecret: () => read('CREEM_WEBHOOK_SECRET'),
+  creemEnvironment: (): 'live' | 'test' => (read('CREEM_ENVIRONMENT') === 'test' ? 'test' : 'live'),
+  creemProductPro: () => read('CREEM_PRODUCT_PRO'),
+  creemProductAgency: () => read('CREEM_PRODUCT_AGENCY'),
 
   resendApiKey: () => read('RESEND_API_KEY'),
   emailFrom: () => read('EMAIL_FROM') ?? 'SignalReach <alerts@signalreach.app>',

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
+import { createHmac } from 'node:crypto';
 import { isCommunityExcluded, isExcluded, keywordMatches, matchedKeywords } from '@/lib/pipeline/matching';
 import { scanWindowStart } from '@/lib/pipeline/scan';
 import { automaticScans, describeInterval, effectivePlan, PLANS, planLimits, scansAutomatically } from '@/lib/plans';
-import { planForProduct, planStatus, profileUpdateFromSubscription, shouldApply, type PolarSubscription } from '@/lib/billing/polar';
+import { creemSubscription, planForProduct, planStatus, profileUpdateFromSubscription, shouldApply, verifyWebhook, type CreemSubscription } from '@/lib/billing/creem';
 import { assertPublicHost, extractText, fetchSiteText, isPrivateIp, normalizeUrl, type Resolver } from '@/lib/web/fetch-site';
 import { safeNext } from '@/lib/safe-next';
 import { buildChatAlert, buildDigestEmail } from '@/lib/notify';
@@ -110,76 +111,139 @@ describe('plans', () => {
   });
 });
 
-const PRO = '11111111-1111-4111-8111-111111111111';
-const AGENCY = '22222222-2222-4222-8222-222222222222';
 
-function polarSub(over: Partial<PolarSubscription> = {}): PolarSubscription {
-  return {
+const PRO_ID = 'prod_pro';
+const AGENCY_ID = 'prod_agency';
+
+function creemSub(over: Record<string, unknown> = {}): CreemSubscription {
+  return creemSubscription.parse({
     id: 'sub_1',
+    object: 'subscription',
     status: 'active',
-    product_id: PRO,
-    customer_id: 'cus_1',
-    cancel_at_period_end: false,
-    current_period_end: '2027-02-02T00:00:00Z',
-    ends_at: null,
-    ended_at: null,
-    created_at: '2027-01-02T00:00:00Z',
-    modified_at: '2027-01-02T00:00:05Z',
-    customer: { external_id: 'u1', email: 'a@b.co' },
+    product: { id: PRO_ID, name: 'SignalReach Pro' },
+    customer: { id: 'cust_1', email: 'a@b.co' },
+    current_period_start_date: '2027-01-02T00:00:00.000Z',
+    current_period_end_date: '2027-02-02T00:00:00.000Z',
+    canceled_at: null,
+    created_at: '2027-01-02T00:00:00.000Z',
+    updated_at: '2027-01-02T00:00:05.000Z',
+    metadata: { user_id: 'u1' },
     ...over,
-  };
+  });
 }
 
-describe('Polar billing', () => {
+describe('Creem billing', () => {
+  const stubProducts = () => {
+    vi.stubEnv('CREEM_PRODUCT_PRO', PRO_ID);
+    vi.stubEnv('CREEM_PRODUCT_AGENCY', AGENCY_ID);
+  };
+
   it('maps products to plans', () => {
-    vi.stubEnv('POLAR_PRODUCT_PRO', PRO);
-    vi.stubEnv('POLAR_PRODUCT_AGENCY', AGENCY);
-    expect(planForProduct(PRO)).toBe('pro');
-    expect(planForProduct(AGENCY)).toBe('agency');
+    stubProducts();
+    expect(planForProduct(PRO_ID)).toBe('pro');
+    expect(planForProduct(AGENCY_ID)).toBe('agency');
     expect(planForProduct('something-else')).toBeNull();
     expect(planForProduct(null)).toBeNull();
   });
 
-  it('maps Polar statuses onto the plan statuses effectivePlan understands', () => {
-    expect(planStatus({ status: 'active', cancel_at_period_end: false })).toBe('active');
-    expect(planStatus({ status: 'active', cancel_at_period_end: true })).toBe('cancelled');
-    expect(planStatus({ status: 'trialing', cancel_at_period_end: false })).toBe('on_trial');
-    expect(planStatus({ status: 'past_due', cancel_at_period_end: false })).toBe('past_due');
-    expect(planStatus({ status: 'unpaid', cancel_at_period_end: false })).toBe('unpaid');
-    expect(planStatus({ status: 'canceled', cancel_at_period_end: false })).toBe('expired');
+  it('maps Creem statuses onto the plan statuses effectivePlan understands', () => {
+    expect(planStatus('active')).toBe('active');
+    expect(planStatus('trialing')).toBe('on_trial');
+    expect(planStatus('scheduled_cancel')).toBe('cancelled');
+    expect(planStatus('past_due')).toBe('past_due');
+    expect(planStatus('unpaid')).toBe('unpaid');
+    expect(planStatus('paused')).toBe('paused');
+    expect(planStatus('canceled')).toBe('expired');
+    expect(planStatus('something_new')).toBe('expired');
+  });
+
+  it('reads subscriptions whether product and customer are objects or ids, and keeps dates as ISO strings', () => {
+    const sub = creemSub({ product: PRO_ID, customer: 'cust_9', current_period_end_date: 1801440000000 });
+    expect(sub.product).toBe(PRO_ID);
+    expect(sub.customer).toBe('cust_9');
+    expect(sub.current_period_end_date).toBe('2027-02-01T00:00:00.000Z');
   });
 
   it('builds profile updates that keep, end or drop the plan', () => {
-    vi.stubEnv('POLAR_PRODUCT_PRO', PRO);
-    vi.stubEnv('POLAR_PRODUCT_AGENCY', AGENCY);
+    stubProducts();
     const now = new Date('2027-01-10T00:00:00Z');
 
-    const active = profileUpdateFromSubscription(polarSub());
-    expect(active).toMatchObject({ plan: 'pro', plan_status: 'active', plan_renews_at: '2027-02-02T00:00:00Z', plan_ends_at: null, polar_subscription_id: 'sub_1', polar_customer_id: 'cus_1', polar_product_id: PRO });
+    const active = profileUpdateFromSubscription(creemSub());
+    expect(active).toMatchObject({
+      plan: 'pro',
+      plan_status: 'active',
+      plan_renews_at: '2027-02-02T00:00:00.000Z',
+      plan_ends_at: null,
+      creem_subscription_id: 'sub_1',
+      creem_customer_id: 'cust_1',
+      creem_product_id: PRO_ID,
+      creem_synced_at: '2027-01-02T00:00:05.000Z',
+    });
     expect(effectivePlan(active, now)).toBe('pro');
 
     // Cancelled at period end: keeps the plan until then, with no renewal date.
-    const cancelling = profileUpdateFromSubscription(polarSub({ product_id: AGENCY, cancel_at_period_end: true, ends_at: '2027-02-02T00:00:00Z' }));
-    expect(cancelling).toMatchObject({ plan: 'agency', plan_status: 'cancelled', plan_renews_at: null, plan_ends_at: '2027-02-02T00:00:00Z' });
+    const cancelling = profileUpdateFromSubscription(creemSub({ product: { id: AGENCY_ID }, status: 'scheduled_cancel' }));
+    expect(cancelling).toMatchObject({ plan: 'agency', plan_status: 'cancelled', plan_renews_at: null, plan_ends_at: '2027-02-02T00:00:00.000Z' });
     expect(effectivePlan(cancelling, now)).toBe('agency');
     expect(effectivePlan(cancelling, new Date('2027-02-03T00:00:00Z'))).toBe('free');
 
-    const revoked = profileUpdateFromSubscription(polarSub({ status: 'canceled', ended_at: '2027-01-09T00:00:00Z' }));
-    expect(revoked).toMatchObject({ plan: 'pro', plan_status: 'expired', plan_ends_at: '2027-01-09T00:00:00Z' });
-    expect(effectivePlan(revoked, now)).toBe('free');
+    const ended = profileUpdateFromSubscription(creemSub({ status: 'canceled', canceled_at: '2027-01-09T00:00:00.000Z' }));
+    expect(ended).toMatchObject({ plan: 'pro', plan_status: 'expired', plan_ends_at: '2027-01-09T00:00:00.000Z' });
+    expect(effectivePlan(ended, now)).toBe('free');
 
-    expect(effectivePlan(profileUpdateFromSubscription(polarSub({ product_id: 'unknown' })), now)).toBe('free');
+    // subscription.expired arrives without a status change; it ends the plan unless it has renewed since.
+    const lapsed = profileUpdateFromSubscription(creemSub({ current_period_end_date: '2027-01-09T00:00:00.000Z' }), 'subscription.expired', now.getTime());
+    expect(lapsed.plan_status).toBe('expired');
+    const renewed = profileUpdateFromSubscription(creemSub(), 'subscription.expired', now.getTime());
+    expect(renewed.plan_status).toBe('active');
+
+    expect(effectivePlan(profileUpdateFromSubscription(creemSub({ product: 'unknown' })), now)).toBe('free');
   });
 
   it('skips stale and unrelated events', () => {
-    const stored = { polar_subscription_id: 'sub_1', polar_synced_at: '2027-01-05T00:00:00Z' };
-    expect(shouldApply({ polar_subscription_id: null, polar_synced_at: null }, polarSub(), 'active')).toBe(true);
-    // An older copy of the same subscription arriving late.
-    expect(shouldApply(stored, polarSub({ modified_at: '2027-01-04T00:00:00Z' }), 'expired')).toBe(false);
-    expect(shouldApply(stored, polarSub({ modified_at: '2027-01-06T00:00:00Z' }), 'expired')).toBe(true);
+    const stored = { creem_subscription_id: 'sub_1', creem_synced_at: '2027-01-05T00:00:00Z' };
+    expect(shouldApply({ creem_subscription_id: null, creem_synced_at: null }, creemSub(), 'active')).toBe(true);
+    // An older copy of the same subscription arriving late; the same copy again is harmless.
+    expect(shouldApply(stored, creemSub({ updated_at: '2027-01-04T00:00:00Z' }), 'expired')).toBe(false);
+    expect(shouldApply(stored, creemSub({ updated_at: '2027-01-05T00:00:00Z' }), 'active')).toBe(true);
+    expect(shouldApply(stored, creemSub({ updated_at: '2027-01-06T00:00:00Z' }), 'expired')).toBe(true);
     // A different subscription: a new paid one takes over, an old one ending doesn't downgrade.
-    expect(shouldApply(stored, polarSub({ id: 'sub_2' }), 'active')).toBe(true);
-    expect(shouldApply(stored, polarSub({ id: 'sub_0' }), 'expired')).toBe(false);
+    expect(shouldApply(stored, creemSub({ id: 'sub_2' }), 'active')).toBe(true);
+    expect(shouldApply(stored, creemSub({ id: 'sub_0' }), 'expired')).toBe(false);
+  });
+
+  describe('webhook signatures', () => {
+    const body = JSON.stringify({ id: 'evt_1', eventType: 'subscription.active', object: { id: 'sub_1' } });
+    const key = Buffer.from('test-signing-key-of-some-length!');
+    const whsec = `whsec_${key.toString('base64')}`;
+    const now = Date.parse('2027-01-03T12:00:00Z');
+    const ts = Math.floor(now / 1000);
+    const standard = (over: { body?: string; ts?: number; sig?: string } = {}) => {
+      const t = over.ts ?? ts;
+      const sig = createHmac('sha256', key).update(`msg_1.${t}.${over.body ?? body}`).digest('base64');
+      return new Headers({ 'webhook-id': 'msg_1', 'webhook-timestamp': String(t), 'webhook-signature': over.sig ?? `v1,${sig}` });
+    };
+
+    it('accepts Standard Webhooks signatures and rejects tampering, old timestamps and other secrets', () => {
+      expect(verifyWebhook(body, standard(), whsec, now)).toBe(true);
+      // Several signatures during a secret rotation: any valid one passes.
+      const good = standard().get('webhook-signature')!;
+      expect(verifyWebhook(body, standard({ sig: `v1,bm9wZQ== ${good}` }), whsec, now)).toBe(true);
+      expect(verifyWebhook(body.replace('active', 'paused'), standard(), whsec, now)).toBe(false);
+      expect(verifyWebhook(body, standard({ ts: ts - 301 }), whsec, now)).toBe(false);
+      expect(verifyWebhook(body, standard({ ts: ts - 301, body }), whsec, now - 301_000 + 1000)).toBe(true);
+      expect(verifyWebhook(body, standard(), `whsec_${Buffer.from('another-key').toString('base64')}`, now)).toBe(false);
+    });
+
+    it('accepts the creem-signature header (hex HMAC of the body)', () => {
+      const secret = 'legacy_secret';
+      const sig = createHmac('sha256', secret).update(body).digest('hex');
+      expect(verifyWebhook(body, new Headers({ 'creem-signature': sig }), secret)).toBe(true);
+      expect(verifyWebhook(body, new Headers({ 'creem-signature': `sha256=${sig.toUpperCase()}` }), secret)).toBe(true);
+      expect(verifyWebhook(`${body} `, new Headers({ 'creem-signature': sig }), secret)).toBe(false);
+      expect(verifyWebhook(body, new Headers({ 'creem-signature': 'abc' }), secret)).toBe(false);
+      expect(verifyWebhook(body, new Headers(), secret)).toBe(false);
+    });
   });
 });
 

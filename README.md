@@ -22,7 +22,7 @@ It is built for three kinds of seller, chosen at onboarding: **freelancers**, **
   | Hiring signals (beta, Pro and Agency, on for new workspaces) | LurkAPI LinkedIn Jobs |
   | Company news (beta, Pro and Agency, opt-in) | LurkAPI Google News |
 
-- **Polar** for billing (merchant of record, USD), **Resend** for the daily digest, and Slack or Discord webhooks for instant alerts.
+- **Creem** for billing (merchant of record, USD), **Resend** for the daily digest, and Slack or Discord webhooks for instant alerts.
 
 Background on these choices, including why Apify was replaced, is in [`docs/AUDIT_AND_RESEARCH.md`](docs/AUDIT_AND_RESEARCH.md).
 
@@ -82,7 +82,7 @@ Demo mode swaps every data source for a deterministic mock and uses heuristic AI
 
   These actions check membership before they use the service role.
 - **Quotas:** enforced atomically in SQL (`consume_usage`).
-- **Plan columns:** only the signed Polar webhook can change them.
+- **Plan columns:** only the signed Creem webhook can change them.
 
 ## Testing
 

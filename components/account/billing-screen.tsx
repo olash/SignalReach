@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowSquareOut, CheckCircle, Confetti } from '@phosphor-icons/react/ssr';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/app/page-header';
@@ -48,10 +49,18 @@ export function BillingScreen({
   intent: 'pro' | 'agency' | null;
   upgraded: boolean;
 }) {
+  const router = useRouter();
   const [loading, setLoading] = useState<PlanTier | 'portal' | null>(null);
   const st = STATUS_LABEL[status] ?? { label: status, tone: 'neutral' as const };
 
   async function checkout(target: 'pro' | 'agency') {
+    if (plan !== 'free' && hasSubscription) {
+      const up = PLANS[target].priceMonthly > PLANS[plan].priceMonthly;
+      const note = up
+        ? 'You pay the difference for the rest of this billing period now.'
+        : 'The unused part of this billing period is credited to your next invoice.';
+      if (!window.confirm(`Switch to ${PLANS[target].name} ($${PLANS[target].priceMonthly}/month)? ${note}`)) return;
+    }
     setLoading(target);
     const res = await startCheckout(target);
     if (!res.ok) {
@@ -59,7 +68,13 @@ export function BillingScreen({
       toast.error(res.error);
       return;
     }
-    window.location.assign(res.data.url);
+    if ('url' in res.data) {
+      window.location.assign(res.data.url);
+      return;
+    }
+    setLoading(null);
+    toast.success(`You're now on ${PLANS[target].name}.`);
+    router.refresh();
   }
 
   async function portal() {
@@ -154,8 +169,15 @@ export function BillingScreen({
                   </Button>
                 )
               ) : plan !== 'free' && hasSubscription ? (
-                <Button variant={tier === 'pro' ? 'lemon' : 'primary'} className="w-full" onClick={portal} loading={loading === 'portal'} disabled={!billingConfigured}>
-                  Switch in portal
+                <Button
+                  variant={tier === 'pro' ? 'lemon' : 'primary'}
+                  className="w-full"
+                  onClick={() => checkout(tier)}
+                  loading={loading === tier}
+                  disabled={!billingConfigured || status === 'cancelled'}
+                  data-testid={`switch-${tier}`}
+                >
+                  Switch to {PLANS[tier].name}
                 </Button>
               ) : (
                 <Button
